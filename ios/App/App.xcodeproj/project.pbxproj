@@ -18,7 +18,36 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		1F0000000000000000000A01 /* IrotohaPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000000000000000000A02 /* IrotohaPlugin.swift */; };
+<<<<<<< HEAD
+		1F0000000000000000000A05 /* IrotohaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000000000000000000A04 /* IrotohaWidget.swift */; };
+		1F0000000000000000000A09 /* IrotohaWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1F0000000000000000000A08 /* IrotohaWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+=======
+>>>>>>> pc-sumcr/20261225-kinou-a
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1F0000000000000000000A10 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1F0000000000000000000A0B;
+			remoteInfo = IrotohaWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1F0000000000000000000A0F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1F0000000000000000000A09 /* IrotohaWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -34,6 +63,13 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		1F0000000000000000000A02 /* IrotohaPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrotohaPlugin.swift; sourceTree = "<group>"; };
 		1F0000000000000000000A03 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+<<<<<<< HEAD
+		1F0000000000000000000A04 /* IrotohaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrotohaWidget.swift; sourceTree = "<group>"; };
+		1F0000000000000000000A06 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1F0000000000000000000A07 /* IrotohaWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = IrotohaWidget.entitlements; sourceTree = "<group>"; };
+		1F0000000000000000000A08 /* IrotohaWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = IrotohaWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+=======
+>>>>>>> pc-sumcr/20261225-kinou-a
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -45,6 +81,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1F0000000000000000000A0D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -52,6 +95,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3061FED79650016851F /* App */,
+				1F0000000000000000000A0A /* IrotohaWidget */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -60,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				1F0000000000000000000A08 /* IrotohaWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -83,6 +128,16 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		1F0000000000000000000A0A /* IrotohaWidget */ = {
+			isa = PBXGroup;
+			children = (
+				1F0000000000000000000A04 /* IrotohaWidget.swift */,
+				1F0000000000000000000A06 /* Info.plist */,
+				1F0000000000000000000A07 /* IrotohaWidget.entitlements */,
+			);
+			path = IrotohaWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -93,10 +148,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				1F0000000000000000000A0F /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				1F0000000000000000000A11 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -105,6 +162,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		1F0000000000000000000A0B /* IrotohaWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F0000000000000000000A14 /* Build configuration list for PBXNativeTarget "IrotohaWidgetExtension" */;
+			buildPhases = (
+				1F0000000000000000000A0C /* Sources */,
+				1F0000000000000000000A0D /* Frameworks */,
+				1F0000000000000000000A0E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = IrotohaWidgetExtension;
+			productName = IrotohaWidgetExtension;
+			productReference = 1F0000000000000000000A08 /* IrotohaWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -118,6 +192,10 @@
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					1F0000000000000000000A0B = {
+						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -140,6 +218,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				1F0000000000000000000A0B /* IrotohaWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -157,6 +236,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1F0000000000000000000A0E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -169,10 +255,30 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				1F0000000000000000000A01 /* IrotohaPlugin.swift in Sources */,
+<<<<<<< HEAD
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+	1F0000000000000000000A0C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F0000000000000000000A05 /* IrotohaWidget.swift in Sources */,
+=======
+>>>>>>> pc-sumcr/20261225-kinou-a
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1F0000000000000000000A11 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1F0000000000000000000A0B /* IrotohaWidgetExtension */;
+			targetProxy = 1F0000000000000000000A10 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 
 /* Begin PBXVariantGroup section */
 		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
@@ -339,6 +445,56 @@
 			};
 			name = Release;
 		};
+		1F0000000000000000000A12 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = IrotohaWidget/IrotohaWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = IrotohaWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.irotoha.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		1F0000000000000000000A13 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = IrotohaWidget/IrotohaWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = IrotohaWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.irotoha.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -356,6 +512,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1F0000000000000000000A14 /* Build configuration list for PBXNativeTarget "IrotohaWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1F0000000000000000000A12 /* Debug */,
+				1F0000000000000000000A13 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
