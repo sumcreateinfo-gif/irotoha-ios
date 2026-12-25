@@ -9,6 +9,7 @@
   "dependencies": {
     "@capacitor/cli": "^9.2.1",
     "@capacitor/core": "^9.2.1",
-    "@capacitor/ios": "^9.2.1"
+    "@capacitor/ios": "^9.2.1",
+    "@capgo/native-purchases": "^9.0.1"
   }
 }

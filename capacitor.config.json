@@ -6,11 +6,18 @@
   "backgroundColor": "#F8F7F2",
   "server": {
     "url": "https://irotoha.com/?source=ios",
-    "allowNavigation": ["irotoha.com"]
+    "allowNavigation": [
+      "irotoha.com"
+    ]
   },
   "ios": {
     "contentInset": "never",
     "allowsLinkPreview": false,
     "preferredContentMode": "mobile"
+  },
+  "plugins": {
+    "NativePurchases": {
+      "autoFinishTransactions": false
+    }
   }
 }
