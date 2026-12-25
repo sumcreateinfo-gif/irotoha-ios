@@ -2,8 +2,67 @@ import SwiftUI
 import WebKit
 import Capacitor
 
-/// 色と葉占いの画面。Capacitor の画面に、音の扱いだけ足す
+/// メールのリンクのログインを、アプリの中で終えるための呼びもどし。
+/// アプリの中から送ったメールのリンクは Safari で開く。その画面（irotoha.com/?app=1&…）が irotoha://open?apiKey=…&oobCode=…&mode=signIn&lang=… を呼ぶ。
+/// ここで、決まった4つの印だけを写して https://irotoha.com/?source=ios&… をアプリの中の画面で開き直す（開く先はいつも irotoha.com）。
+enum IrotohaLink {
+    static let opened = Notification.Name("IrotohaLinkOpened")
+    /// 画面ができる前に届いた分（アプリが止まっていたとき）
+    static var pending: URL?
+    private static let allow: Set<String> = ["apiKey", "oobCode", "mode", "lang"]
+
+    static func webURL(from url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "irotoha", url.host?.lowercased() == "open",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        var items = [URLQueryItem(name: "source", value: "ios")]
+        for item in parts.queryItems ?? [] where allow.contains(item.name) {
+            guard let value = item.value, !value.isEmpty, value.count <= 400,
+                  value.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else { continue }
+            items.append(URLQueryItem(name: item.name, value: value))
+        }
+        guard items.contains(where: { $0.name == "oobCode" }) else { return nil }
+        var out = URLComponents()
+        out.scheme = "https"
+        out.host = "irotoha.com"
+        out.path = "/"
+        out.queryItems = items
+        return out.url
+    }
+
+    /// irotoha:// で始まる住所なら true（ほかのプラグインには渡さない）
+    static func handle(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "irotoha" else { return false }
+        if let web = webURL(from: url) {
+            pending = web
+            NotificationCenter.default.post(name: opened, object: nil)
+        }
+        return true
+    }
+}
+
+/// 色と葉占いの画面。Capacitor の画面に、音の扱いと、メールのリンクからの呼びもどしを足す
 class IrotohaViewController: CAPBridgeViewController {
+    private var linkObserver: NSObjectProtocol?
+
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        linkObserver = NotificationCenter.default.addObserver(forName: IrotohaLink.opened, object: nil, queue: .main) { [weak self] _ in
+            self?.openPendingLink()
+        }
+        // アプリが止まっていたときは、はじめの読みこみが始まったあとで開き直す
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.openPendingLink() }
+    }
+
+    private func openPendingLink() {
+        guard let url = IrotohaLink.pending, let webView = webView else { return }
+        IrotohaLink.pending = nil
+        webView.load(URLRequest(url: url))
+    }
+
+    deinit {
+        if let linkObserver = linkObserver { NotificationCenter.default.removeObserver(linkObserver) }
+    }
+
     /// 音をマナーモード（消音スイッチ）に従わせる。ほかのアプリの曲とも混ぜる（ふつうのゲームアプリと同じ）。
     /// Web の側は BGM が入のとき playback（消音でも鳴る）を選ぶので、アプリの中ではいつも ambient になるようにする
     private static let ambientScript = """

@@ -15,6 +15,8 @@ struct CapacitorApp: App {
                     .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
             }
             .onOpenURL { url in
+                // irotoha://open?… は、メールのリンクのログインをアプリの中で終えるための呼びもどし（CapacitorView.swift の IrotohaLink）
+                if IrotohaLink.handle(url) { return }
                 SceneDelegateProxy.shared.handle(openURL: url)
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
