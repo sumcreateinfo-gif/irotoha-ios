@@ -14,8 +14,12 @@ enum IrotohaLink {
     static func webURL(from url: URL) -> URL? {
         guard url.scheme?.lowercased() == "irotoha", url.host?.lowercased() == "open",
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        return webURL(items: parts.queryItems ?? [])
+    }
+
+    private static func webURL(items source: [URLQueryItem]) -> URL? {
         var items = [URLQueryItem(name: "source", value: "ios")]
-        for item in parts.queryItems ?? [] where allow.contains(item.name) {
+        for item in source where allow.contains(item.name) {
             guard let value = item.value, !value.isEmpty, value.count <= 400,
                   value.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else { continue }
             items.append(URLQueryItem(name: item.name, value: value))
@@ -27,6 +31,24 @@ enum IrotohaLink {
         out.path = "/"
         out.queryItems = items
         return out.url
+    }
+
+    /// メールのログインのリンク（https://irotoha.com/__/auth/action?mode=signIn&…）を、Safari を通さずにアプリで受ける。
+    /// アプリの中から送ったリンク（戻り先に app=1）だけ、アプリの中の画面で開き直す。ブラウザから送ったリンクは Safari にまかせる。
+    /// 受けとる道は、irotoha.com の apple-app-site-association と App.entitlements（applinks:irotoha.com）で決まる
+    static func handleWeb(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", url.host?.lowercased() == "irotoha.com", url.path == "/__/auth/action",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let items = parts.queryItems ?? []
+        let back = items.first(where: { $0.name == "continueUrl" })?.value ?? ""
+        let fromApp = URLComponents(string: back)?.queryItems?.contains(where: { $0.name == "app" && $0.value == "1" }) ?? false
+        if fromApp, URLComponents(string: back)?.host?.lowercased() == "irotoha.com", let web = webURL(items: items) {
+            pending = web
+            NotificationCenter.default.post(name: opened, object: nil)
+        } else {
+            UIApplication.shared.open(url)   // 自分のアプリのリンクを自分で開くと、Safari で開く
+        }
+        return true
     }
 
     /// irotoha:// で始まる住所なら true（ほかのプラグインには渡さない）

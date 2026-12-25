@@ -20,6 +20,8 @@ struct CapacitorApp: App {
                 SceneDelegateProxy.shared.handle(openURL: url)
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                // メールのログインのリンクは、Safari を通さずにここで受ける（CapacitorView.swift の IrotohaLink.handleWeb）
+                if let url = activity.webpageURL, IrotohaLink.handleWeb(url) { return }
                 SceneDelegateProxy.shared.handle(userActivity: activity)
             }
         }
