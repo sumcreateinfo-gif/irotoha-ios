@@ -27,6 +27,12 @@ class IrotohaViewController: CAPBridgeViewController {
         )
         return configuration
     }
+
+    /// アプリだけの機能（ウィジェットの文・アプリの画面でないページを Safari の画面でひらく）を足す
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(IrotohaPlugin())
+    }
 }
 
 public struct CapacitorView: UIViewControllerRepresentable {
