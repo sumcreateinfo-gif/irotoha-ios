@@ -1,0 +1,16 @@
+{
+  "appId": "com.irotoha.app",
+  "appName": "色と葉占い",
+  "webDir": "www",
+  "appendUserAgent": "irotoha-ios/1.0",
+  "backgroundColor": "#F8F7F2",
+  "server": {
+    "url": "https://irotoha.com/?source=ios",
+    "allowNavigation": ["irotoha.com"]
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile"
+  }
+}

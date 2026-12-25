@@ -1,0 +1,10 @@
+node_modules/
+ios/App/build/
+ios/App/output/
+ios/DerivedData/
+*.xcuserstate
+xcuserdata/
+*.p8
+*.p12
+*.mobileprovision
+.env*

@@ -1,0 +1,14 @@
+{
+  "name": "irotoha-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "色と葉占い（iro to ha）の iOS アプリの外枠。中身は https://irotoha.com を読む",
+  "scripts": {
+    "sync": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1"
+  }
+}
