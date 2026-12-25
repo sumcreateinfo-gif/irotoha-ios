@@ -40,12 +40,14 @@ enum IrotohaLink {
     }
 }
 
-/// 色と葉占いの画面。Capacitor の画面に、音の扱いと、メールのリンクからの呼びもどしを足す
+/// 色と葉占いの画面。Capacitor の画面に、音の扱い・アプリだけの機能・メールのリンクからの呼びもどしを足す
 class IrotohaViewController: CAPBridgeViewController {
     private var linkObserver: NSObjectProtocol?
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        // アプリだけの機能（ウィジェットの文・アプリの画面でないページを Safari の画面でひらく）を足す
+        bridge?.registerPluginInstance(IrotohaPlugin())
         linkObserver = NotificationCenter.default.addObserver(forName: IrotohaLink.opened, object: nil, queue: .main) { [weak self] _ in
             self?.openPendingLink()
         }

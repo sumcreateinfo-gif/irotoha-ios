@@ -1,0 +1,93 @@
+import Foundation
+import UIKit
+import WebKit
+import SafariServices
+import WidgetKit
+import Capacitor
+
+/// アプリとウィジェットで分け合う置き場（App Group）。端末の中だけにあり、どこにも送らない
+enum IrotohaShared {
+    static let group = "group.com.irotoha.app"
+    static let daysKey = "days"
+}
+
+/// 色と葉占いのアプリだけの機能。
+/// ・ウィジェットに出す「この先の日々の文」を、端末の中の置き場に書く（widget）
+/// ・アプリの画面でないページ（読みもの・LP など）は、アプリの中の Safari の画面でひらく（shouldOverrideLoad・openWeb）
+@objc(IrotohaPlugin)
+public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "IrotohaPlugin"
+    public let jsName = "Irotoha"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "widget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openWeb", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// アプリの画面として、そのまま中でひらく道（色と葉占いの住所の中で）。
+    /// 規約・プライバシーポリシー・特定商取引法の表記・確率の表・買った本・ログインの道は、中で読めるままにする
+    private static let appHosts: Set<String> = ["irotoha.com", "www.irotoha.com"]
+    private static let keepPrefixes = ["/terms", "/privacy", "/tokusho", "/odds", "/paid/", "/api/", "/__/"]
+
+    static func staysInApp(path: String) -> Bool {
+        if path.isEmpty || path == "/" || path == "/index.html" { return true }
+        return keepPrefixes.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+    }
+
+    /// ウィジェットに出す文を書く。days は [{ d: "2026-12-25", name, color, hex, word, line }] を14日ぶんまで
+    @objc func widget(_ call: CAPPluginCall) {
+        guard let store = UserDefaults(suiteName: IrotohaShared.group) else {
+            call.resolve(["ok": false])
+            return
+        }
+        let raw = call.getArray("days", JSObject.self) ?? []
+        var days: [[String: String]] = []
+        for item in raw.prefix(31) {
+            guard let day = item["d"] as? String, day.count == 10 else { continue }
+            var row: [String: String] = ["d": day]
+            for key in ["name", "color", "hex", "word", "line"] {
+                if let text = item[key] as? String { row[key] = String(text.prefix(120)) }
+            }
+            days.append(row)
+        }
+        if days.isEmpty {
+            store.removeObject(forKey: IrotohaShared.daysKey)
+        } else if let data = try? JSONSerialization.data(withJSONObject: days) {
+            store.set(data, forKey: IrotohaShared.daysKey)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        call.resolve(["ok": true])
+    }
+
+    /// アプリの中の Safari の画面でひらく（http・https だけ）
+    @objc func openWeb(_ call: CAPPluginCall) {
+        guard let text = call.getString("url"), let url = URL(string: text), Self.isWeb(url) else {
+            call.reject("url")
+            return
+        }
+        DispatchQueue.main.async { self.present(url) }
+        call.resolve()
+    }
+
+    private static func isWeb(_ url: URL) -> Bool {
+        let scheme = (url.scheme ?? "").lowercased()
+        return scheme == "http" || scheme == "https"
+    }
+
+    private func present(_ url: URL) {
+        guard let host = bridge?.viewController else { return }
+        let safari = SFSafariViewController(url: url)
+        safari.dismissButtonStyle = .close
+        (host.presentedViewController ?? host).present(safari, animated: true)
+    }
+
+    /// 色と葉占いの住所の中でも、アプリの画面でないページへ移ろうとしたら、中の Safari の画面でひらく。
+    /// ほかの会社の住所は、ここでは決めない（Capacitor が Safari でひらく）
+    @objc override public func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
+        guard let url = navigationAction.request.url, Self.isWeb(url) else { return nil }
+        let top = navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true
+        guard top, let host = url.host?.lowercased(), Self.appHosts.contains(host) else { return nil }
+        if Self.staysInApp(path: url.path) { return nil }
+        DispatchQueue.main.async { self.present(url) }
+        return NSNumber(value: true)
+    }
+}
