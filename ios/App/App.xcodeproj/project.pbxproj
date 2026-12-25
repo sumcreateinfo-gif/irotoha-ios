@@ -18,11 +18,8 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		1F0000000000000000000A01 /* IrotohaPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000000000000000000A02 /* IrotohaPlugin.swift */; };
-<<<<<<< HEAD
 		1F0000000000000000000A05 /* IrotohaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000000000000000000A04 /* IrotohaWidget.swift */; };
 		1F0000000000000000000A09 /* IrotohaWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1F0000000000000000000A08 /* IrotohaWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-=======
->>>>>>> pc-sumcr/20261225-kinou-a
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,13 +60,10 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		1F0000000000000000000A02 /* IrotohaPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrotohaPlugin.swift; sourceTree = "<group>"; };
 		1F0000000000000000000A03 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
-<<<<<<< HEAD
 		1F0000000000000000000A04 /* IrotohaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrotohaWidget.swift; sourceTree = "<group>"; };
 		1F0000000000000000000A06 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1F0000000000000000000A07 /* IrotohaWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = IrotohaWidget.entitlements; sourceTree = "<group>"; };
 		1F0000000000000000000A08 /* IrotohaWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = IrotohaWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-=======
->>>>>>> pc-sumcr/20261225-kinou-a
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -255,7 +249,6 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				1F0000000000000000000A01 /* IrotohaPlugin.swift in Sources */,
-<<<<<<< HEAD
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -264,8 +257,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				1F0000000000000000000A05 /* IrotohaWidget.swift in Sources */,
-=======
->>>>>>> pc-sumcr/20261225-kinou-a
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
