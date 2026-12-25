@@ -1,0 +1,24 @@
+# 鍵を使わずに、プロジェクトが build できるかだけを確かめる（シミュレーター向け・署名なし・どこにも上げない）
+name: iOS の build を確かめる
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npx cap sync ios
+      - run: xcodebuild -version
+      - run: |
+          xcodebuild build \
+            -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO | tail -40
