@@ -1,7 +1,9 @@
 import WidgetKit
 import SwiftUI
 
-/// 色と葉占いのホーム画面のウィジェット（小・中）。
+/// 色と葉占いのウィジェット（ホーム画面の小・中、ロック画面の長方形・時計の上の1行）。
+/// 押すと、アプリの「今日の運勢」がひらく（irotoha://today）。
+/// ロック画面に出すのは、ラッキーカラーの名前と今日のことばだけ（日記・誕生日・相手の名前は、置き場にも入っていない）。
 /// 出すのは、今日の精霊・ラッキーカラー・ひとこと。文は、アプリが端末の中の置き場（App Group）に書いた、この先の日々のもの。
 /// ウィジェットは通信しない。アプリをひらいていない間に日が足りなくなったら、ひらく案内を出す
 
@@ -22,8 +24,11 @@ struct IrotohaEntry: TimelineEntry {
     let line: DayLine?
 }
 
+/// 端末の日付（西暦）。端末の暦が和暦でも、アプリが書いた日付（西暦）と合うようにする
 private func dayKey(_ date: Date) -> String {
-    let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = TimeZone.current
+    let parts = gregorian.dateComponents([.year, .month, .day], from: date)
     return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
 }
 
@@ -175,20 +180,66 @@ private struct MediumBody: View {
     }
 }
 
+/// ロック画面の長方形。色は付かないので、色の名前を字で出す
+private struct LockRectBody: View {
+    let entry: IrotohaEntry
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let line = entry.line {
+                Text("今日の色").font(.caption2).widgetAccentable()
+                Text(line.color).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
+                if !line.word.isEmpty {
+                    Text("ことば「\(line.word)」").font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            } else {
+                Text("色と葉占い").font(.caption2).widgetAccentable()
+                Text("アプリをひらくと、今日の色がとどきます").font(.caption).lineLimit(2).minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// ロック画面の時計の上の1行
+private struct LockInlineBody: View {
+    let entry: IrotohaEntry
+    var body: some View {
+        if let line = entry.line {
+            Text("今日の色　\(line.color)")
+        } else {
+            Text("色と葉占い")
+        }
+    }
+}
+
 struct IrotohaWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: IrotohaEntry
 
+    private var onLock: Bool { family == .accessoryRectangular || family == .accessoryInline }
+
     @ViewBuilder private var content: some View {
-        if family == .systemMedium { MediumBody(entry: entry) } else { SmallBody(entry: entry) }
+        switch family {
+        case .systemMedium: MediumBody(entry: entry)
+        case .accessoryRectangular: LockRectBody(entry: entry)
+        case .accessoryInline: LockInlineBody(entry: entry)
+        default: SmallBody(entry: entry)
+        }
     }
 
-    var body: some View {
+    @ViewBuilder private var framed: some View {
         if #available(iOSApplicationExtension 17.0, *) {
-            content.containerBackground(for: .widget) { paper }
+            content.containerBackground(for: .widget) { onLock ? Color.clear : paper }
+        } else if onLock {
+            content
         } else {
             content.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity).background(paper)
         }
+    }
+
+    /// 押すと「今日の運勢」（アプリの側は、決まった名前だけを受ける）
+    var body: some View {
+        framed.widgetURL(URL(string: "irotoha://today"))
     }
 }
 
@@ -200,6 +251,6 @@ struct IrotohaWidget: Widget {
         }
         .configurationDisplayName("今日の色")
         .description("今日のラッキーカラーと、精霊からのひとことを出します。")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }

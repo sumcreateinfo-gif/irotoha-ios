@@ -14,14 +14,33 @@ enum IrotohaShared {
 /// 色と葉占いのアプリだけの機能。
 /// ・ウィジェットに出す「この先の日々の文」を、端末の中の置き場に書く（widget）
 /// ・アプリの画面でないページ（読みもの・LP など）は、アプリの中の Safari の画面でひらく（shouldOverrideLoad・openWeb）
+/// ・ウィジェット・アイコン長押しのメニューからの行き先を、Web の側へ渡す（route）
 @objc(IrotohaPlugin)
 public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "IrotohaPlugin"
     public let jsName = "Irotoha"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "widget", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openWeb", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openWeb", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise)
     ]
+    private var routeObserver: NSObjectProtocol?
+
+    /// ウィジェット・アイコン長押しのメニューから行き先が届いたら、Web の側へ「届いた」とだけ知らせる（名前は route で受けとる）
+    override public func load() {
+        routeObserver = NotificationCenter.default.addObserver(forName: IrotohaRoute.arrived, object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("route", data: [:])
+        }
+    }
+
+    deinit {
+        if let routeObserver = routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+    }
+
+    /// 覚えている行き先（today・iro）を1回だけ渡す。無ければ name は ""
+    @objc func route(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["name": IrotohaRoute.take()]) }
+    }
 
     /// アプリの画面として、そのまま中でひらく道（色と葉占いの住所の中で）。
     /// 規約・プライバシーポリシー・特定商取引法の表記・確率の表・買った本・ログインの道は、中で読めるままにする

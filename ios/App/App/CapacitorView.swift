@@ -51,10 +51,12 @@ enum IrotohaLink {
         return true
     }
 
-    /// irotoha:// で始まる住所なら true（ほかのプラグインには渡さない）
+    /// irotoha:// で始まる住所なら true（ほかのプラグインには渡さない）。決まった行き先（today・iro）と、メールのログインの呼びもどしのほかは捨てる
     static func handle(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "irotoha" else { return false }
-        if let web = webURL(from: url) {
+        if let name = IrotohaRoute.name(from: url) {
+            IrotohaRoute.set(name)   // ウィジェットを押した（irotoha://today）など
+        } else if let web = webURL(from: url) {
             pending = web
             NotificationCenter.default.post(name: opened, object: nil)
         }
@@ -62,9 +64,47 @@ enum IrotohaLink {
     }
 }
 
+/// ウィジェット・アイコン長押しのメニューから、決まった画面をひらくための行き先。
+/// 受けるのは、決まった名前（today＝今日の運勢・iro＝色の葉）だけ。住所の道・問い合わせの印が付いたものは受けない。
+/// 名前は Web の側が1回だけ受けとる（IrotohaPlugin の route）。どの画面をひらくかは Web の側が決める
+enum IrotohaRoute {
+    static let arrived = Notification.Name("IrotohaRouteArrived")
+    static let names: Set<String> = ["today", "iro"]
+    private static var pending: String?
+    private static var pendingAt = Date.distantPast
+
+    /// irotoha://today・irotoha://iro のときだけ、その名前
+    static func name(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "irotoha", let host = url.host?.lowercased(), names.contains(host),
+              url.path.isEmpty || url.path == "/", url.query == nil, url.fragment == nil,
+              url.user == nil, url.password == nil, url.port == nil else { return nil }
+        return host
+    }
+
+    @discardableResult
+    static func set(_ name: String) -> Bool {
+        guard names.contains(name) else { return false }
+        pending = name
+        pendingAt = Date()
+        NotificationCenter.default.post(name: arrived, object: nil)
+        return true
+    }
+
+    /// 覚えている行き先を1回だけ渡す（5分より前のものは捨てる）。無ければ ""
+    static func take() -> String {
+        let name = pending ?? ""
+        pending = nil
+        return Date().timeIntervalSince(pendingAt) <= 300 ? name : ""
+    }
+}
+
 /// 色と葉占いの画面。Capacitor の画面に、音の扱い・アプリだけの機能・メールのリンクからの呼びもどしを足す
 class IrotohaViewController: CAPBridgeViewController {
     private var linkObserver: NSObjectProtocol?
+    private var loadObserver: NSKeyValueObservation?
+    private var offlineHost: UIHostingController<TodayCardView>?
+    private let offlineState = TodayCardState()
+    private static let home = URL(string: "https://irotoha.com/?source=ios")
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -77,6 +117,54 @@ class IrotohaViewController: CAPBridgeViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.openPendingLink() }
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        offlineState.onReload = { [weak self] in self?.reloadHome() }
+        // 読みこみが終わるたびに、色と葉占いの画面が出ているかを見る。出ていなければ（電波が無い・届かない）、端末の中の「今日の色」の札を出す
+        loadObserver = webView?.observe(\.isLoading, options: [.new]) { [weak self] _, change in
+            guard change.newValue == false else { return }
+            DispatchQueue.main.async { self?.loadSettled() }
+        }
+    }
+
+    private func loadSettled() {
+        guard let webView = webView, !webView.isLoading else { return }
+        let host = webView.url?.host?.lowercased() ?? ""
+        let onSite = webView.url?.scheme?.lowercased() == "https" && (host == "irotoha.com" || host == "www.irotoha.com")
+        if onSite { hideOffline() } else { showOffline() }
+    }
+
+    private func showOffline() {
+        offlineState.failed = offlineHost != nil && offlineState.loading
+        offlineState.loading = false
+        offlineState.refresh()
+        guard offlineHost == nil else { return }
+        let host = UIHostingController(rootView: TodayCardView(state: offlineState))
+        addChild(host)
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
+        offlineHost = host
+    }
+
+    private func hideOffline() {
+        offlineState.loading = false
+        offlineState.failed = false
+        guard let host = offlineHost else { return }
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+        offlineHost = nil
+    }
+
+    private func reloadHome() {
+        guard let webView = webView, let home = Self.home, !offlineState.loading else { return }
+        offlineState.loading = true
+        offlineState.failed = false
+        webView.load(URLRequest(url: home))
+    }
+
     private func openPendingLink() {
         guard let url = IrotohaLink.pending, let webView = webView else { return }
         IrotohaLink.pending = nil
@@ -85,6 +173,7 @@ class IrotohaViewController: CAPBridgeViewController {
 
     deinit {
         if let linkObserver = linkObserver { NotificationCenter.default.removeObserver(linkObserver) }
+        loadObserver?.invalidate()
     }
 
     /// 音をマナーモード（消音スイッチ）に従わせる。ほかのアプリの曲とも混ぜる（ふつうのゲームアプリと同じ）。

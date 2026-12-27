@@ -40,6 +40,25 @@
 	<false/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>待ち受けやシェアの画像を、写真に保存するために使います。</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.irotoha.app.today</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>今日の運勢</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>sun.max</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.irotoha.app.iro</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>幸せを書く</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>square.and.pencil</string>
+		</dict>
+	</array>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
 	<key>LSRequiresIPhoneOS</key>
