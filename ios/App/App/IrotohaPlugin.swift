@@ -3,6 +3,7 @@ import UIKit
 import WebKit
 import SafariServices
 import WidgetKit
+import Photos
 import Capacitor
 
 /// アプリとウィジェットで分け合う置き場（App Group）。端末の中だけにあり、どこにも送らない
@@ -15,6 +16,7 @@ enum IrotohaShared {
 /// ・ウィジェットに出す「この先の日々の文」を、端末の中の置き場に書く（widget）
 /// ・アプリの画面でないページ（読みもの・LP など）は、アプリの中の Safari の画面でひらく（shouldOverrideLoad・openWeb）
 /// ・ウィジェット・アイコン長押しのメニューからの行き先を、Web の側へ渡す（route）
+/// ・札や待ち受けの画像を、共有の画面を出さずに写真へ入れる（savePhoto）
 @objc(IrotohaPlugin)
 public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "IrotohaPlugin"
@@ -22,7 +24,8 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "widget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openWeb", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "savePhoto", returnType: CAPPluginReturnPromise)
     ]
     private var routeObserver: NSObjectProtocol?
 
@@ -75,6 +78,28 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         WidgetCenter.shared.reloadAllTimelines()
         call.resolve(["ok": true])
+    }
+
+    /// 画像（PNG・JPEG を base64 にした字）を、写真に入れる。写真を読む許可は求めない（追加だけ）。
+    /// 返すのは ok と、だめだったわけ（denied＝許可されていない・failed＝入れられなかった）
+    @objc func savePhoto(_ call: CAPPluginCall) {
+        guard let text = call.getString("data"), text.count <= 40_000_000,
+              let data = Data(base64Encoded: text, options: .ignoreUnknownCharacters),
+              UIImage(data: data) != nil else {
+            call.reject("data")
+            return
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                call.resolve(["ok": false, "why": "denied"])
+                return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+            }, completionHandler: { done, _ in
+                call.resolve(["ok": done, "why": done ? "" : "failed"])
+            })
+        }
     }
 
     /// アプリの中の Safari の画面でひらく（http・https だけ）
