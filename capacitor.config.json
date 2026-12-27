@@ -6,6 +6,7 @@
   "backgroundColor": "#F8F7F2",
   "server": {
     "url": "https://irotoha.com/?source=ios",
+    "errorPath": "index.html",
     "allowNavigation": [
       "irotoha.com"
     ]
