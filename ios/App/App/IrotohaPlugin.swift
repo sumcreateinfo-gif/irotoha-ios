@@ -14,30 +14,63 @@ enum IrotohaShared {
     static let daysKey = "days"
 }
 
-/// 時計のうしろの帯の色。Web の側が、いま映している画面の上の色を知らせる（IrotohaPlugin の bar）。
-/// 暗い色のときは、時計・電池の字を白くする。知らせが無いときと、読みこめないときは、はじめの色（#F8F7F2）
+/// 時計のうしろの帯の色。映している画面のいちばん上の2ポイントを写しに取り、その色に合わせる（色は端末の中で使うだけ）。
+/// 見るのは、Web の側から知らせが来たとき（IrotohaPlugin の bar）と、読みこみの間・終わり（CapacitorView.swift）。
+/// 暗い色のときは、時計・電池の字を白くする。読みこめないときは、はじめの色（#F8F7F2）
 final class IrotohaBar: ObservableObject {
+    struct Tone: Equatable {
+        var red: Double, green: Double, blue: Double
+        static let base = Tone(red: 0xF8 / 255.0, green: 0xF7 / 255.0, blue: 0xF2 / 255.0)
+    }
     static let shared = IrotohaBar()
-    private static let base = (red: 0xF8 / 255.0, green: 0xF7 / 255.0, blue: 0xF2 / 255.0)
-    @Published private(set) var rgb = IrotohaBar.base
+    @Published private(set) var tone = Tone.base
+    private var busy = false
+    private var again = false
 
-    var color: Color { Color(red: rgb.red, green: rgb.green, blue: rgb.blue) }
+    var color: Color { Color(red: tone.red, green: tone.green, blue: tone.blue) }
 
     /// 白い字と黒い字の、読みやすいほうを選ぶ（WCAG の明るさ。0.179 で白と黒の差が同じになる）
     var isDark: Bool {
         func lin(_ value: Double) -> Double { value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(rgb.red) + 0.7152 * lin(rgb.green) + 0.0722 * lin(rgb.blue) < 0.179
+        return 0.2126 * lin(tone.red) + 0.7152 * lin(tone.green) + 0.0722 * lin(tone.blue) < 0.179
     }
 
-    /// "#RRGGBB" だけを受ける。ほかの形なら false
-    func set(hex: String) -> Bool {
-        guard hex.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil,
-              let value = Int(hex.dropFirst(), radix: 16) else { return false }
-        rgb = (red: Double((value >> 16) & 0xFF) / 255.0, green: Double((value >> 8) & 0xFF) / 255.0, blue: Double(value & 0xFF) / 255.0)
-        return true
+    func reset() { if tone != .base { tone = .base } }
+
+    /// 画面のいちばん上の色を見る（main で呼ぶ）。写しを取っている間に来た分は、終わってから1回にまとめる
+    func look(_ webView: WKWebView?) {
+        guard let webView = webView, webView.window != nil, webView.bounds.width > 0 else { return }
+        if busy { again = true; return }
+        busy = true
+        let setting = WKSnapshotConfiguration()
+        setting.rect = CGRect(x: 0, y: 0, width: webView.bounds.width, height: 2)
+        setting.afterScreenUpdates = false
+        webView.takeSnapshot(with: setting) { [weak self, weak webView] image, _ in
+            guard let self = self else { return }
+            if let next = image?.cgImage.flatMap(Self.middle), next != self.tone { self.tone = next }
+            self.busy = false
+            if self.again { self.again = false; self.look(webView) }
+        }
     }
 
-    func reset() { rgb = Self.base }
+    /// 横に32か所の色を取り、まん中の値にする（字や小さな飾りが上に重なっていても、地の色になる）
+    static func middle(_ image: CGImage) -> Tone? {
+        let count = 32
+        var data = [UInt8](repeating: 0, count: count * 4)
+        let drawn = data.withUnsafeMutableBytes { raw -> Bool in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: raw.baseAddress, width: count, height: 1, bitsPerComponent: 8, bytesPerRow: count * 4,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: count, height: 1))
+            return true
+        }
+        guard drawn else { return nil }
+        let solid = (0..<count).filter { data[$0 * 4 + 3] > 250 }
+        guard solid.count > count / 2 else { return nil }   // まだ何も描かれていない
+        func mid(_ channel: Int) -> Double { Double(solid.map { data[$0 * 4 + channel] }.sorted()[solid.count / 2]) / 255.0 }
+        return Tone(red: mid(0), green: mid(1), blue: mid(2))
+    }
 }
 
 /// 色と葉占いのアプリだけの機能。
@@ -148,10 +181,12 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// 時計のうしろの帯の色を変える。hex は "#RRGGBB"
+    /// 画面が変わったので、時計のうしろの帯の色を見直す
     @objc func bar(_ call: CAPPluginCall) {
-        let hex = call.getString("hex") ?? ""
-        DispatchQueue.main.async { call.resolve(["ok": IrotohaBar.shared.set(hex: hex)]) }
+        DispatchQueue.main.async {
+            IrotohaBar.shared.look(self.bridge?.webView)
+            call.resolve(["ok": true])
+        }
     }
 
     /// アプリの中の Safari の画面でひらく（http・https だけ）

@@ -21,4 +21,23 @@ jobs:
           xcodebuild build \
             -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO | tail -40
+      # シミュレーターで開いて、画面の写しを残す（本番の irotoha.com を映す。どこにも送らない）
+      - name: 画面の写しを撮る
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          APP="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'App.app' | head -1)"
+          ID="$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]' | head -1 | grep -oE '[0-9A-F-]{36}')"
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" "$APP"
+          xcrun simctl launch "$ID" com.irotoha.app -tryReview
+          for t in 03 06 10 15 30 36; do
+            while [ $SECONDS -lt $((10#$t + ${T0:=$SECONDS})) ]; do sleep 0.3; done
+            xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/shots/$t.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7

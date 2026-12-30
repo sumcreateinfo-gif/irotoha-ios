@@ -10,7 +10,7 @@ struct CapacitorApp: App {
         WindowGroup {
             // 画面は時計の下から始める（Web のヘッダーが時計・電池に重ならないように）。下と左右は端まで使う
             ZStack {
-                bar.color.ignoresSafeArea()   // 時計のうしろの帯。画面の上の色に合わせる（IrotohaPlugin の bar）
+                bar.color.ignoresSafeArea().animation(.easeInOut(duration: 0.25), value: bar.tone)   // 時計のうしろの帯。画面の上の色に合わせる（IrotohaPlugin の bar）
                 CapacitorView()
                     .ignoresSafeArea(.keyboard)
                     .ignoresSafeArea(.container, edges: [.bottom, .horizontal])

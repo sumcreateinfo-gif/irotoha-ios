@@ -113,6 +113,14 @@ class IrotohaViewController: CAPBridgeViewController {
         linkObserver = NotificationCenter.default.addObserver(forName: IrotohaLink.opened, object: nil, queue: .main) { [weak self] _ in
             self?.openPendingLink()
         }
+        #if targetEnvironment(simulator)
+        // GitHub の Mac での確かめだけ：評価の窓を出してみる（.github/workflows/check.yml。実機・ストアの build には入らない）
+        if ProcessInfo.processInfo.arguments.contains("-tryReview") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                self?.webView?.evaluateJavaScript("window.Capacitor.nativePromise('Irotoha','review',{});1")
+            }
+        }
+        #endif
         // アプリが止まっていたときは、はじめの読みこみが始まったあとで開き直す
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.openPendingLink() }
     }
@@ -123,8 +131,21 @@ class IrotohaViewController: CAPBridgeViewController {
         offlineState.onReload = { [weak self] in self?.reloadHome() }
         // 読みこみが終わるたびに、色と葉占いの画面が出ているかを見る。出ていなければ（電波が無い・届かない）、端末の中の「今日の色」の札を出す
         loadObserver = webView?.observe(\.isLoading, options: [.new]) { [weak self] _, change in
-            guard change.newValue == false else { return }
+            guard change.newValue == false else {
+                DispatchQueue.main.async { self?.watchBar() }
+                return
+            }
             DispatchQueue.main.async { self?.loadSettled() }
+        }
+    }
+
+    /// 読みこみの間（ロード画面・入り口の絵が出るまで）は、0.4秒ごとに時計のうしろの帯の色を合わせる
+    private var barTimer: Timer?
+    private func watchBar() {
+        guard barTimer == nil else { return }
+        barTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] timer in
+            guard let self = self, self.webView?.isLoading == true else { timer.invalidate(); self?.barTimer = nil; return }
+            if self.offlineHost == nil { IrotohaBar.shared.look(self.webView) }
         }
     }
 
@@ -132,7 +153,7 @@ class IrotohaViewController: CAPBridgeViewController {
         guard let webView = webView, !webView.isLoading else { return }
         let host = webView.url?.host?.lowercased() ?? ""
         let onSite = webView.url?.scheme?.lowercased() == "https" && (host == "irotoha.com" || host == "www.irotoha.com")
-        if onSite { hideOffline() } else { showOffline() }
+        if onSite { hideOffline(); IrotohaBar.shared.look(webView) } else { showOffline() }
     }
 
     private func showOffline() {
