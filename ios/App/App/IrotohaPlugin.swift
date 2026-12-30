@@ -4,6 +4,8 @@ import WebKit
 import SafariServices
 import WidgetKit
 import Photos
+import StoreKit
+import SwiftUI
 import Capacitor
 
 /// アプリとウィジェットで分け合う置き場（App Group）。端末の中だけにあり、どこにも送らない
@@ -12,11 +14,39 @@ enum IrotohaShared {
     static let daysKey = "days"
 }
 
+/// 時計のうしろの帯の色。Web の側が、いま映している画面の上の色を知らせる（IrotohaPlugin の bar）。
+/// 暗い色のときは、時計・電池の字を白くする。知らせが無いときと、読みこめないときは、はじめの色（#F8F7F2）
+final class IrotohaBar: ObservableObject {
+    static let shared = IrotohaBar()
+    private static let base = (red: 0xF8 / 255.0, green: 0xF7 / 255.0, blue: 0xF2 / 255.0)
+    @Published private(set) var rgb = IrotohaBar.base
+
+    var color: Color { Color(red: rgb.red, green: rgb.green, blue: rgb.blue) }
+
+    /// 白い字と黒い字の、読みやすいほうを選ぶ（WCAG の明るさ。0.179 で白と黒の差が同じになる）
+    var isDark: Bool {
+        func lin(_ value: Double) -> Double { value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(rgb.red) + 0.7152 * lin(rgb.green) + 0.0722 * lin(rgb.blue) < 0.179
+    }
+
+    /// "#RRGGBB" だけを受ける。ほかの形なら false
+    func set(hex: String) -> Bool {
+        guard hex.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil,
+              let value = Int(hex.dropFirst(), radix: 16) else { return false }
+        rgb = (red: Double((value >> 16) & 0xFF) / 255.0, green: Double((value >> 8) & 0xFF) / 255.0, blue: Double(value & 0xFF) / 255.0)
+        return true
+    }
+
+    func reset() { rgb = Self.base }
+}
+
 /// 色と葉占いのアプリだけの機能。
 /// ・ウィジェットに出す「この先の日々の文」を、端末の中の置き場に書く（widget）
 /// ・アプリの画面でないページ（読みもの・LP など）は、アプリの中の Safari の画面でひらく（shouldOverrideLoad・openWeb）
 /// ・ウィジェット・アイコン長押しのメニューからの行き先を、Web の側へ渡す（route）
 /// ・札や待ち受けの画像を、共有の画面を出さずに写真へ入れる（savePhoto）
+/// ・Apple の評価の窓をお願いする（review）
+/// ・時計のうしろの帯を、画面の上の色に合わせる（bar）
 @objc(IrotohaPlugin)
 public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "IrotohaPlugin"
@@ -25,7 +55,9 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "widget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openWeb", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "savePhoto", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "savePhoto", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "review", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise)
     ]
     private var routeObserver: NSObjectProtocol?
 
@@ -100,6 +132,26 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": done, "why": done ? "" : "failed"])
             })
         }
+    }
+
+    /// Apple の評価の窓をお願いする。出すかどうかは Apple が決める（1人に年3回まで）。出たか・評価されたかは、アプリからは分からない。
+    /// 返す ok は「お願いした」という意味だけ
+    @objc func review(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard UIApplication.shared.applicationState == .active,
+                  let scene = self.bridge?.viewController?.view.window?.windowScene else {
+                call.resolve(["ok": false])
+                return
+            }
+            AppStore.requestReview(in: scene)
+            call.resolve(["ok": true])
+        }
+    }
+
+    /// 時計のうしろの帯の色を変える。hex は "#RRGGBB"
+    @objc func bar(_ call: CAPPluginCall) {
+        let hex = call.getString("hex") ?? ""
+        DispatchQueue.main.async { call.resolve(["ok": IrotohaBar.shared.set(hex: hex)]) }
     }
 
     /// アプリの中の Safari の画面でひらく（http・https だけ）

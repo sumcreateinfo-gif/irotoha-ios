@@ -119,6 +119,7 @@ class IrotohaViewController: CAPBridgeViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .light   // 帯が暗い色のとき（App.swift）も、画面の中は暗い見た目にしない
         offlineState.onReload = { [weak self] in self?.reloadHome() }
         // 読みこみが終わるたびに、色と葉占いの画面が出ているかを見る。出ていなければ（電波が無い・届かない）、端末の中の「今日の色」の札を出す
         loadObserver = webView?.observe(\.isLoading, options: [.new]) { [weak self] _, change in
@@ -135,6 +136,7 @@ class IrotohaViewController: CAPBridgeViewController {
     }
 
     private func showOffline() {
+        IrotohaBar.shared.reset()
         offlineState.failed = offlineHost != nil && offlineState.loading
         offlineState.loading = false
         offlineState.refresh()

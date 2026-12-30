@@ -4,16 +4,18 @@ import Capacitor
 @main
 struct CapacitorApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @ObservedObject private var bar = IrotohaBar.shared
 
     var body: some Scene {
         WindowGroup {
             // 画面は時計の下から始める（Web のヘッダーが時計・電池に重ならないように）。下と左右は端まで使う
             ZStack {
-                Color(red: 0xF8 / 255.0, green: 0xF7 / 255.0, blue: 0xF2 / 255.0).ignoresSafeArea()
+                bar.color.ignoresSafeArea()   // 時計のうしろの帯。画面の上の色に合わせる（IrotohaPlugin の bar）
                 CapacitorView()
                     .ignoresSafeArea(.keyboard)
                     .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
             }
+            .preferredColorScheme(bar.isDark ? .dark : .light)   // 時計・電池の字の色だけのため。画面の中は明るいまま（CapacitorView.swift）
             .onOpenURL { url in
                 // irotoha://open?… は、メールのリンクのログインをアプリの中で終えるための呼びもどし（CapacitorView.swift の IrotohaLink）
                 if IrotohaLink.handle(url) { return }
