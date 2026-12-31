@@ -13,7 +13,7 @@ enum WidgetShots {
         let list = Array(paths)
         let items: [[String: Any]] = [
             ["k": "sp", "u": list[0], "m": "trim", "w": 620], ["k": "back", "u": list[1], "w": 512], ["k": "c17", "u": list[2], "w": 512],
-            ["k": "sp_face", "u": list[0], "m": "face", "w": 480, "bg": "#D7E3A9"], ["k": "hk_face", "u": list[3], "m": "face", "w": 480]
+            ["k": "sp_face", "u": list[0], "m": "face", "w": 480, "bg": "#D7E3A9"], ["k": "hk_face", "u": list[3], "m": "face", "w": 480, "r": 0.8]
         ]
         IrotohaArt.sync(items) { map in
             DispatchQueue.main.async { MainActor.assumeIsolated { draw(map) } }

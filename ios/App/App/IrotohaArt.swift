@@ -18,6 +18,7 @@ enum IrotohaArt {
         var mode: String   // trim＝まわりの透明を切る・face＝顔のあたりを四角に切って地の色を敷く・plain＝そのまま
         var side: CGFloat  // 長いほうの大きさ（ピクセル）
         var back: String   // face の地の色 #RRGGBB
+        var crop: CGFloat  // face で切る四角の大きさ（体の高さに対して）
 
         init?(_ raw: [String: Any]) {
             guard let key = raw["k"] as? String, key.range(of: "^[a-z0-9_]{1,24}$", options: .regularExpression) != nil,
@@ -28,12 +29,13 @@ enum IrotohaArt {
             self.mode = ["trim", "face"].contains(mode) ? mode : "plain"
             let side = (raw["w"] as? NSNumber)?.doubleValue ?? 512
             self.side = CGFloat(min(900, max(64, side)))
+            self.crop = CGFloat(min(1, max(0.4, (raw["r"] as? NSNumber)?.doubleValue ?? 0.56)))
             let back = raw["bg"] as? String ?? ""
             self.back = back.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil ? back : "#F1F3E4"
         }
 
         var file: String {
-            let text = "2|\(url.absoluteString)|\(mode)|\(Int(side))|\(back)"
+            let text = "2|\(url.absoluteString)|\(mode)|\(Int(side))|\(back)|\(crop)"
             let hash = SHA256.hash(data: Data(text.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
             return hash + (mode == "face" ? ".jpg" : ".png")
         }
@@ -123,7 +125,7 @@ enum IrotohaArt {
             if item.mode == "trim" {
                 part = box.body
             } else {
-                let side = min(box.body.height * 0.56, full.width, full.height)
+                let side = min(box.body.height * item.crop, full.width, full.height)
                 let left = min(max(0, box.headX - side / 2), full.width - side)
                 let top = min(max(0, box.body.minY - side * 0.05), full.height - side)
                 part = CGRect(x: left, y: top, width: side, height: side)

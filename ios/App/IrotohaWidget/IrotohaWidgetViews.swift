@@ -236,6 +236,27 @@ private struct EmptyBody: View {
     }
 }
 
+/// 札の名前の縦書き（小の幅では、横だと名前の途中で折れる）
+private struct UprightTitle: View {
+    let text: String
+    let color: Color
+    var body: some View {
+        GeometryReader { area in
+            let letters = Array(text)
+            let size = min(16, area.size.height / (CGFloat(max(1, letters.count)) * 1.18))
+            VStack(spacing: 0) {
+                ForEach(letters.indices, id: \.self) { index in
+                    Text(String(letters[index])).font(mincho(size, bold: true)).foregroundColor(color)
+                        .rotationEffect(.degrees(letters[index] == "ー" ? 90 : 0))
+                        .frame(height: size * 1.18)
+                }
+            }
+            .frame(width: area.size.width, height: area.size.height)
+        }
+        .accessibilityHidden(true)   // 札のほうが名前を読む
+    }
+}
+
 /// 小：精霊と今日の色。札をめくった日は、今日の札
 private struct SmallBody: View {
     let date: Date
@@ -243,13 +264,8 @@ private struct SmallBody: View {
     let tone: DayTone
     var body: some View {
         if line.opened && line.hasCard {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("今日の札").font(mincho(11)).foregroundColor(tone.gold).lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 4)
-                    Text(line.cardTitle).font(mincho(14, bold: true)).foregroundColor(tone.ink).lineSpacing(2).lineLimit(4).minimumScaleFactor(0.7)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            HStack(alignment: .center, spacing: 0) {
+                UprightTitle(text: line.cardTitle, color: tone.ink).frame(maxWidth: .infinity, maxHeight: .infinity)
                 CardFace(line: line)
             }
             .padding(12)
@@ -261,7 +277,7 @@ private struct SmallBody: View {
                         Picture(image: spirit)
                             .frame(height: area.size.height * 1.08)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .offset(x: area.size.width * 0.02, y: area.size.height * 0.31)
+                            .offset(x: -area.size.width * 0.02, y: area.size.height * 0.31)
                             .accessibilityLabel(line.name)
                     } else {
                         VStack(alignment: .leading, spacing: 3) {
@@ -310,6 +326,13 @@ private struct MediumBody: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 14)
                         }
                         Heading(date: date, line: line, tone: tone).padding(.top, 14)
+                        if WidgetStore.picture("sp") != nil && !line.word.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("今日のことば").font(mincho(10)).foregroundColor(tone.gold)
+                                Text(line.word).font(mincho(15, bold: true)).foregroundColor(tone.ink).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 14)
+                        }
                     }
                 }
             }
