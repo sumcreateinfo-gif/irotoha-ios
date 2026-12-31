@@ -97,6 +97,7 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "review", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "listen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "player", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hapticStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "art", returnType: CAPPluginReturnPromise),
@@ -107,6 +108,7 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// ウィジェット・アイコン長押しのメニューから行き先が届いたら、Web の側へ「届いた」とだけ知らせる（名前は route で受けとる）
     override public func load() {
+        IrotohaPlayer.shared.emit = { [weak self] data in self?.notifyListeners("player", data: data) }
         routeObserver = NotificationCenter.default.addObserver(forName: IrotohaRoute.arrived, object: nil, queue: .main) { [weak self] _ in
             self?.notifyListeners("route", data: [:])
         }
@@ -220,6 +222,12 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": false])
             }
         }
+    }
+
+    /// 曲を聞く（アプリの側で鳴らす。IrotohaPlayer.swift）。返すのは、いまの様子
+    @objc func player(_ call: CAPPluginCall) {
+        let options = (call.options as? [String: Any]) ?? [:]
+        DispatchQueue.main.async { call.resolve(JSTypes.coerceDictionaryToJSObject(IrotohaPlayer.shared.handle(options)) ?? [:]) }
     }
 
     /// 形のある振動を鳴らす。p は [{ t, i, s, d, i2 }]（IrotohaHaptics.swift）。鳴らせない端末では ok が false
