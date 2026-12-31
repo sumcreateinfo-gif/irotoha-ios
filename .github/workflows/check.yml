@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [old]
+        mode: [lock, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,7 +32,7 @@ jobs:
           OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
           system_profiler SPAudioDataType | tee "$OUT/audio.txt"
           APP="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'App.app' | head -1)"
-          MIN=34
+          MIN=16
           if [ "${{ matrix.mode }}" = old ]; then   # くらべる側：1.2 と同じ（裏で流す許可なし・種類を替えない）
             MIN=5
             /usr/libexec/PlistBuddy -c 'Delete :UIBackgroundModes' "$APP/Info.plist"
@@ -49,11 +49,18 @@ jobs:
           osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "l" using command down' || echo "ロックの操作は不可"
           echo "$(date +%s) LOCK" >> "$OUT/marks.txt"; sleep 12
           xcrun simctl io "$ID" screenshot "$OUT/1_lock.png" || true
-          if ! tail -2 "$LOG" | grep -q 'state=2\|"h":true'; then   # ロックできなければ、ほかのアプリを前に出して裏へ
-            xcrun simctl launch "$ID" com.apple.Preferences; echo "$(date +%s) OTHER_APP" >> "$OUT/marks.txt"
-          fi
-          for m in $(seq 1 $MIN); do sleep 60; [ $((m % 10)) = 5 ] && xcrun simctl io "$ID" screenshot "$OUT/m$m.png" || true; done
-          cp "$LOG" "$OUT/bgm.log"; cat "$OUT/marks.txt"; cat "$LOG"
+          if [ "${{ matrix.mode }}" = other ]; then xcrun simctl launch "$ID" com.apple.Preferences; echo "$(date +%s) OTHER_APP" >> "$OUT/marks.txt"; fi
+          ( while true; do date +%s >> "$OUT/hb.txt"; sleep 5; done ) & HB=$!   # Mac 自体が固まっていないかの脈
+          sleep $((MIN * 60))
+          xcrun simctl io "$ID" screenshot "$OUT/2_owari.png" || true
+          kill $HB || true
+          echo "$(date +%s) BACK" >> "$OUT/marks.txt"
+          osascript -e 'tell application "System Events" to keystroke "l" using command down' || true
+          sleep 3; xcrun simctl launch "$ID" com.irotoha.app || true; sleep 15
+          xcrun simctl io "$ID" screenshot "$OUT/3_modosu.png" || true
+          cp "$(dirname "$LOG")"/*.log "$OUT/"
+          xcrun simctl spawn "$ID" log show --last $((MIN + 3))m --style compact --predicate 'eventMessage CONTAINS "com.irotoha.app" AND (eventMessage CONTAINS[c] "suspend" OR eventMessage CONTAINS[c] "MediaPlayback" OR eventMessage CONTAINS[c] "audio")' 2>/dev/null | cut -c1-400 | head -3000 > "$OUT/sys.txt" || true
+          cat "$OUT/marks.txt"; cat "$OUT/bgm.log" "$OUT/ev.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

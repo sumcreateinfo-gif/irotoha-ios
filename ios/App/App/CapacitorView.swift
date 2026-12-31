@@ -254,6 +254,16 @@ final class BgmProbe {
     func run(_ webView: WKWebView?) {
         web = webView
         put("BOOT")
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
+            self.put("ROUTE reason=\(n.userInfo?[AVAudioSessionRouteChangeReasonKey] ?? "-") cat=\(AVAudioSession.sharedInstance().category.rawValue)")
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in self.put("BACKGROUND") }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            self.put("ACTIVE")
+            self.web?.evaluateJavaScript("(window.__ev||[]).join('\\n')") { r, _ in
+                try? "\(r ?? "-")".write(to: self.url.deletingLastPathComponent().appendingPathComponent("ev.log"), atomically: true, encoding: .utf8)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript(self.js("bgm_seed")) { r, e in self.put("SEED \(r ?? "-") \(e?.localizedDescription ?? "")") } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
             self.web?.callAsyncJavaScript(self.js("bgm_start"), arguments: [:], in: nil, in: .page) { result in
@@ -269,9 +279,6 @@ final class BgmProbe {
         let state = UIApplication.shared.applicationState.rawValue   // 0＝前・1＝途中・2＝裏
         let session = AVAudioSession.sharedInstance()
         put("N state=\(state) cat=\(session.category.rawValue)")
-        web?.evaluateJavaScript("(function(){var L=window.irotohaSound.listen;return JSON.stringify({now:L.now(),t:Math.round(L.time().t*10)/10,d:Math.round(L.time().d),p:L.paused(),h:document.hidden,au:(window.__au||[]).map(function(a){return (a.src||'-').split('/').pop().split('?')[0]+':'+(a.paused?'pause':a.currentTime.toFixed(1))}).join(',')})})()") { r, e in
-            self.put("J \(r ?? "-") \(e?.localizedDescription ?? "")")
-        }
     }
 }
 #endif
