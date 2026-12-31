@@ -39,10 +39,10 @@ enum IrotohaArt {
         }
     }
 
-    /// "/art/1-g-l.….webp?v=…" の形だけを受けて、https://irotoha.com の住所にする
+    /// "/art/1-g-l.….webp?av=…" の形だけを受けて、https://irotoha.com の住所にする
     static func address(_ path: String) -> URL? {
         guard path.count <= 200, !path.contains(".."),
-              path.range(of: "^/(\(folders))/[A-Za-z0-9._/-]+\\.(webp|png|jpg)(\\?v=[A-Za-z0-9._-]+)?$", options: .regularExpression) != nil else { return nil }
+              path.range(of: "^/(\(folders))/[A-Za-z0-9._/-]+\\.(webp|png|jpg)(\\?a?v=[A-Za-z0-9._-]+)?$", options: .regularExpression) != nil else { return nil }
         return URL(string: "https://irotoha.com" + path)
     }
 
