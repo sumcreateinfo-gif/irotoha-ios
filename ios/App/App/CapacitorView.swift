@@ -267,7 +267,6 @@ final class BgmProbe {
                 }
             }
         }
-        }
         // 本番の画面のずかんを、本物のボタンで動かす
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript(self.js("bgm_seed")) { r, e in self.put("SEED \(r ?? "-") \(e?.localizedDescription ?? "")") } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
