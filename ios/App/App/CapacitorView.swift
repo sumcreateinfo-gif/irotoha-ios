@@ -277,6 +277,13 @@ final class BgmProbe {
                 options["tm"] = ["k": "sleep", "end": (Date().timeIntervalSince1970 + 14 * 60) * 1000]
             }
             self.log("START", player.handle(options))
+            for (at, name, extra) in [(6.0, "pause", [:]), (9.0, "resume", [:]), (12.0, "seek", ["t": 60.0])] as [(Double, String, [String: Any])] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                    self.log("BEFORE " + name, player.handle(["a": "state"]))
+                    _ = player.handle(["a": name].merging(extra) { $1 })
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.log("AFTER " + name, player.handle(["a": "state"])) }
+                }
+            }
             self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
                 self.log("N cat=\(AVAudioSession.sharedInstance().category.rawValue) app=\(UIApplication.shared.applicationState.rawValue)", player.handle(["a": "state"]))
             }
