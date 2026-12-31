@@ -331,7 +331,8 @@ private struct MediumBody: View {
                                 Text("今日のことば").font(mincho(10)).foregroundColor(tone.gold)
                                 Text(line.word).font(mincho(15, bold: true)).foregroundColor(tone.ink).lineLimit(1)
                             }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, 14)
+                            .padding(.bottom, 14)
+                            .frame(width: area.size.width, height: area.size.height, alignment: .bottomLeading)   // 絵は枠より高いので、枠の高さで置く
                         }
                     }
                 }
