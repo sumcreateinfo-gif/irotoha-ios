@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [lock, other]
+        mode: [ame, kyoku]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,11 +33,7 @@ jobs:
           system_profiler SPAudioDataType | tee "$OUT/audio.txt"
           APP="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'App.app' | head -1)"
           MIN=16
-          if [ "${{ matrix.mode }}" = old ]; then   # くらべる側：1.2 と同じ（裏で流す許可なし・種類を替えない）
-            MIN=5
-            /usr/libexec/PlistBuddy -c 'Delete :UIBackgroundModes' "$APP/Info.plist"
-            printf 'window.irotohaAudioListen=null;\n' | cat - "$APP/public/bgm_start.js" > "$RUNNER_TEMP/x.js" && mv "$RUNNER_TEMP/x.js" "$APP/public/bgm_start.js"
-          fi
+          if [ "${{ matrix.mode }}" = kyoku ]; then sed -i '' 's/ks:{rain:3}/ks:{}/' "$APP/public/bgm_seed.js"; grep -c 'ks:{}' "$APP/public/bgm_seed.js"; fi   # 重ねる音なし
           ID="$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]' | head -1 | grep -oE '[0-9A-F-]{36}')"
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           open -a Simulator --args -CurrentDeviceUDID "$ID"; sleep 10
