@@ -7,7 +7,11 @@ permissions:
 jobs:
   check:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [new, old]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,36 +27,36 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO | tail -40
-      # シミュレーターで開いて、画面の写しを残す（本番の irotoha.com を映す。どこにも送らない）
-      - name: 画面の写しを撮る
+      - name: 画面をロックして BGM が流れ続けるか
         run: |
-          mkdir -p "$RUNNER_TEMP/shots"
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          system_profiler SPAudioDataType | tee "$OUT/audio.txt"
           APP="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'App.app' | head -1)"
+          MIN=34
+          if [ "${{ matrix.mode }}" = old ]; then   # くらべる側：1.2 と同じ（裏で流す許可なし・種類を替えない）
+            MIN=5
+            /usr/libexec/PlistBuddy -c 'Delete :UIBackgroundModes' "$APP/Info.plist"
+            printf 'window.irotohaAudioListen=null;\n' | cat - "$APP/public/bgm_start.js" > "$RUNNER_TEMP/x.js" && mv "$RUNNER_TEMP/x.js" "$APP/public/bgm_start.js"
+          fi
           ID="$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]' | head -1 | grep -oE '[0-9A-F-]{36}')"
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$ID"; sleep 10
           xcrun simctl install "$ID" "$APP"
-          xcrun simctl launch "$ID" com.irotoha.app -tryReview
-          for t in 03 06 10 15 30 36; do
-            while [ $SECONDS -lt $((10#$t + ${T0:=$SECONDS})) ]; do sleep 0.3; done
-            xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/shots/$t.png"
-          done
-      # ウィジェットの見た目：本物の絵を取って、大きさごとに画像にする（App/WidgetShots.swift。実機とストアの build には入らない）
-      - name: ウィジェットの写しを撮る
-        run: |
-          ID="$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)"
-          xcrun simctl terminate "$ID" com.irotoha.app || true
-          xcrun simctl launch "$ID" com.irotoha.app -widgetShots \
-            /art/1-g-l.ec456b0157.webp '/tarot/s/tarot-back-v3.webp?av=78f92e2c' /tarot/s/tarot-major-17-rainbow-v5.webp /hanoko/01-01.webp
-          DIR="$(xcrun simctl get_app_container "$ID" com.irotoha.app data)/Documents/widget"
-          for i in $(seq 1 60); do [ -f "$DIR/done.txt" ] && break; sleep 1; done
-          cat "$DIR/done.txt"
-          cp -R "$DIR" "$RUNNER_TEMP/shots/widget"
+          xcrun simctl launch "$ID" com.irotoha.app -bgmTest
+          LOG="$(xcrun simctl get_app_container "$ID" com.irotoha.app data)/Documents/bgm.log"
+          for i in $(seq 1 180); do grep -q '^[0-9]* START' "$LOG" 2>/dev/null && break; sleep 1; done
+          sleep 25; xcrun simctl io "$ID" screenshot "$OUT/0_mae.png"; cat "$LOG"
+          osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "l" using command down' || echo "ロックの操作は不可"
+          echo "$(date +%s) LOCK" >> "$OUT/marks.txt"; sleep 12
+          xcrun simctl io "$ID" screenshot "$OUT/1_lock.png" || true
+          if ! tail -2 "$LOG" | grep -q 'state=2\|"h":true'; then   # ロックできなければ、ほかのアプリを前に出して裏へ
+            xcrun simctl launch "$ID" com.apple.Preferences; echo "$(date +%s) OTHER_APP" >> "$OUT/marks.txt"
+          fi
+          for m in $(seq 1 $MIN); do sleep 60; [ $((m % 10)) = 5 ] && xcrun simctl io "$ID" screenshot "$OUT/m$m.png" || true; done
+          cp "$LOG" "$OUT/bgm.log"; cat "$OUT/marks.txt"; cat "$LOG"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: widget
-          path: ${{ runner.temp }}/shots/widget
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: ${{ runner.temp }}/shots
+          name: bgm-${{ matrix.mode }}
+          path: ${{ runner.temp }}/out
           retention-days: 7

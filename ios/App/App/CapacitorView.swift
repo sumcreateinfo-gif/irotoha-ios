@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import Capacitor
+import AVFoundation
 
 /// メールのリンクのログインを、アプリの中で終えるための呼びもどし。
 /// アプリの中から送ったメールのリンクは Safari で開く。その画面（irotoha.com/?app=1&…）が irotoha://open?apiKey=…&oobCode=…&mode=signIn&lang=… を呼ぶ。
@@ -114,6 +115,7 @@ class IrotohaViewController: CAPBridgeViewController {
             self?.openPendingLink()
         }
         #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-bgmTest") { BgmProbe.shared.run(webView) }
         // GitHub の Mac での確かめだけ：評価の窓を出してみる（.github/workflows/check.yml。実機・ストアの build には入らない）
         if ProcessInfo.processInfo.arguments.contains("-tryReview") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
@@ -233,3 +235,43 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
+
+#if targetEnvironment(simulator)
+/// 試験だけの枝：ずかんの BGM を流し、10秒ごとに様子を Documents/bgm.log に書く
+final class BgmProbe {
+    static let shared = BgmProbe()
+    private weak var web: WKWebView?
+    private var timer: Timer?
+    private var url: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("bgm.log") }
+    private func put(_ line: String) {
+        let text = "\(Int(Date().timeIntervalSince1970)) \(line)\n"
+        if let file = try? FileHandle(forWritingTo: url) { file.seekToEndOfFile(); file.write(Data(text.utf8)); try? file.close() } else { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    }
+    private func js(_ name: String) -> String {
+        guard let path = Bundle.main.path(forResource: name, ofType: "js", inDirectory: "public") else { put("NOJS " + name); return "" }
+        return (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    }
+    func run(_ webView: WKWebView?) {
+        web = webView
+        put("BOOT")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript(self.js("bgm_seed")) { r, e in self.put("SEED \(r ?? "-") \(e?.localizedDescription ?? "")") } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
+            self.web?.callAsyncJavaScript(self.js("bgm_start"), arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let v): self.put("START \(v)")
+                case .failure(let e): self.put("START_ERR \(e)")
+                }
+                self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in self.sample() }
+            }
+        }
+    }
+    private func sample() {
+        let state = UIApplication.shared.applicationState.rawValue   // 0＝前・1＝途中・2＝裏
+        let session = AVAudioSession.sharedInstance()
+        put("N state=\(state) cat=\(session.category.rawValue)")
+        web?.evaluateJavaScript("(function(){var L=window.irotohaSound.listen;return JSON.stringify({now:L.now(),t:Math.round(L.time().t*10)/10,d:Math.round(L.time().d),p:L.paused(),h:document.hidden,au:(window.__au||[]).map(function(a){return (a.src||'-').split('/').pop().split('?')[0]+':'+(a.paused?'pause':a.currentTime.toFixed(1))}).join(',')})})()") { r, e in
+            self.put("J \(r ?? "-") \(e?.localizedDescription ?? "")")
+        }
+    }
+}
+#endif
