@@ -18,6 +18,7 @@ try {
   log.push('au1='+au());
   log.push('timer='+!!tm); if(tm){ tm.click(); await nap(1200); const c=[...document.querySelectorAll('button')].filter(vis).find((b)=>/^30分/.test((b.textContent||'').trim())); log.push('30='+!!c); if(c) c.click(); await nap(800); log.push('left='+(document.querySelector('.bm-tm-left')||{}).textContent); }
   await nap(1500); log.push('au2='+au());
+  log.push('native='+!!L.native()+' t='+JSON.stringify(L.time())+' vol='+L.vol());
   log.push('shell='+typeof window.irotohaAudioListen); try{ const q=navigator.audioSession; log.push('type='+(q?Object.getOwnPropertyDescriptor(Object.getPrototypeOf(q),'type').get.call(q):'none')); }catch(e){ log.push('type? '+e); }
 } catch(e){ log.push('x '+e); }
 return log.join(' / ');

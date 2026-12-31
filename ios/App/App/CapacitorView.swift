@@ -260,32 +260,27 @@ final class BgmProbe {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in self.put("BACKGROUND") }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             self.put("ACTIVE")
-            self.web?.evaluateJavaScript("(window.__ev||[]).join('\\n')") { r, _ in
-                try? "\(r ?? "-")".write(to: self.url.deletingLastPathComponent().appendingPathComponent("ev.log"), atomically: true, encoding: .utf8)
-            }
-        }
-        // 画面の側を通さず、アプリの再生だけを測る
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
-            let args = ProcessInfo.processInfo.arguments
-            let player = IrotohaPlayer.shared, before = player.emit
-            player.emit = { data in self.log("E", data); before?(data) }
-            let names = ["scr_know", "scr_tsuyomi", "scr_suna", "scr_reveal", "scr_leaf", "scr_leaf_ganbari", "scr_leaf_hito", "scr_leaf_korekara"]
-            var options: [String: Any] = ["a": "play", "c": 1, "i": 0, "rep": "all", "shuf": 0, "bg": true, "vol": 0.75,
-                "q": names.map { ["n": $0, "u": "https://irotoha.com/bgm/\($0).mp3", "t": $0, "art": "https://irotoha.com/apple-touch-icon.png"] }]
-            if args.contains("-rain") {
-                options["ks"] = ["rain": ["u": "https://irotoha.com/bgm_kasane/rain.mp3", "v": 0.65]]
-                options["tm"] = ["k": "sleep", "end": (Date().timeIntervalSince1970 + 14 * 60) * 1000]
-            }
-            self.log("START", player.handle(options))
-            for (at, name, extra) in [(6.0, "pause", [:]), (9.0, "resume", [:]), (12.0, "seek", ["t": 60.0])] as [(Double, String, [String: Any])] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + at) {
-                    self.log("BEFORE " + name, player.handle(["a": "state"]))
-                    _ = player.handle(["a": name].merging(extra) { $1 })
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.log("AFTER " + name, player.handle(["a": "state"])) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                self.log("BACK_APP", IrotohaPlayer.shared.handle(["a": "state"]))
+                self.web?.evaluateJavaScript("(function(){var L=window.irotohaSound.listen,f=(JSON.parse(localStorage.getItem('irotoha.single.v1'))||{}).fruit||{};return 'BACK_WEB '+JSON.stringify({now:L.now(),p:L.paused(),t:L.time(),nat:!!L.native(),mini:(document.querySelector('.v1207-mini-open strong')||{}).textContent||'',fruitDay:f.bgmDay||'',np:!!document.querySelector('.bm-np')})+'\\n'+(window.__ev||[]).join('\\n')})()") { r, _ in
+                    try? "\(r ?? "-")".write(to: self.url.deletingLastPathComponent().appendingPathComponent("ev.log"), atomically: true, encoding: .utf8)
                 }
             }
-            self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
-                self.log("N cat=\(AVAudioSession.sharedInstance().category.rawValue) app=\(UIApplication.shared.applicationState.rawValue)", player.handle(["a": "state"]))
+        }
+        }
+        // 本番の画面のずかんを、本物のボタンで動かす
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript(self.js("bgm_seed")) { r, e in self.put("SEED \(r ?? "-") \(e?.localizedDescription ?? "")") } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
+            let player = IrotohaPlayer.shared, before = player.emit
+            player.emit = { data in self.log("E", data); before?(data) }
+            self.web?.callAsyncJavaScript(self.js("bgm_start"), arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let v): self.put("START \(v)")
+                case .failure(let e): self.put("START_ERR \(e)")
+                }
+                self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
+                    self.log("N cat=\(AVAudioSession.sharedInstance().category.rawValue) app=\(UIApplication.shared.applicationState.rawValue)", player.handle(["a": "state"]))
+                }
             }
         }
     }
