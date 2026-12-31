@@ -65,11 +65,11 @@ enum IrotohaLink {
 }
 
 /// ウィジェット・アイコン長押しのメニューから、決まった画面をひらくための行き先。
-/// 受けるのは、決まった名前（today＝今日の運勢・iro＝色の葉）だけ。住所の道・問い合わせの印が付いたものは受けない。
+/// 受けるのは、決まった名前（today＝今日の運勢・iro＝色の葉・fuda＝今日の札）だけ。住所の道・問い合わせの印が付いたものは受けない。
 /// 名前は Web の側が1回だけ受けとる（IrotohaPlugin の route）。どの画面をひらくかは Web の側が決める
 enum IrotohaRoute {
     static let arrived = Notification.Name("IrotohaRouteArrived")
-    static let names: Set<String> = ["today", "iro"]
+    static let names: Set<String> = ["today", "iro", "fuda"]
     private static var pending: String?
     private static var pendingAt = Date.distantPast
 
@@ -200,18 +200,20 @@ class IrotohaViewController: CAPBridgeViewController {
     }
 
     /// 音をマナーモード（消音スイッチ）に従わせる。ほかのアプリの曲とも混ぜる（ふつうのゲームアプリと同じ）。
-    /// Web の側は BGM が入のとき playback（消音でも鳴る）を選ぶので、アプリの中ではいつも ambient になるようにする
+    /// Web の側は BGM が入のとき playback（消音でも鳴る）を選ぶので、アプリの中ではふだん ambient になるようにする。
+    /// 「曲を聞く」の間だけは playback（画面を消しても流れる・ほかのアプリの曲は止まる）。src/sound.js の listen が irotohaAudioListen(true/false) で知らせる
     private static let ambientScript = """
     (function(){try{
-      var s = navigator.audioSession; if (!s) return;
-      var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(s), 'type');
-      if (!d || !d.set) { s.type = 'ambient'; return; }
-      d.set.call(s, 'ambient');
-      Object.defineProperty(s, 'type', {
-        configurable: true,
-        get: function(){ return 'ambient'; },
-        set: function(){ try { d.set.call(s, 'ambient'); } catch(e){} }
-      });
+      var s = navigator.audioSession, want = 'ambient';
+      var d = s && Object.getOwnPropertyDescriptor(Object.getPrototypeOf(s), 'type');
+      var put = function(){ try { if (d && d.set) d.set.call(s, want); else if (s) s.type = want; } catch(e){} };
+      put();
+      if (d && d.set) Object.defineProperty(s, 'type', { configurable: true, get: function(){ return want; }, set: put });
+      window.irotohaAudioListen = function(on){
+        var next = on ? 'playback' : 'ambient'; if (next === want) return;
+        want = next; put();
+        try { window.Capacitor.nativePromise('Irotoha', 'listen', { on: !!on }).catch(function(){}); } catch(e){}
+      };
     }catch(e){}})();
     """
 

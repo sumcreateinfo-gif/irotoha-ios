@@ -6,6 +6,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 音はマナーモードに従い、ほかのアプリの曲と混ぜる
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        #if targetEnvironment(simulator)
+        WidgetShots.runIfAsked()   // GitHub の Mac での見た目の確かめだけ
+        #endif
         return true
     }
 

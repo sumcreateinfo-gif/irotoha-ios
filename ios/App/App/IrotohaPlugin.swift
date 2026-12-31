@@ -4,6 +4,7 @@ import WebKit
 import SafariServices
 import WidgetKit
 import Photos
+import AVFoundation
 import StoreKit
 import SwiftUI
 import Capacitor
@@ -12,6 +13,7 @@ import Capacitor
 enum IrotohaShared {
     static let group = "group.com.irotoha.app"
     static let daysKey = "days"
+    static let drawnKey = "drawn"   // ウィジェットでめくった札の控え（IrotohaWidgetViews.swift の WidgetStore が書く）
 }
 
 /// 時計のうしろの帯の色。映している画面のいちばん上の2ポイントを写しに取り、その色に合わせる（色は端末の中で使うだけ）。
@@ -80,6 +82,9 @@ final class IrotohaBar: ObservableObject {
 /// ・札や待ち受けの画像を、共有の画面を出さずに写真へ入れる（savePhoto）
 /// ・Apple の評価の窓をお願いする（review）
 /// ・時計のうしろの帯を、画面の上の色に合わせる（bar）
+/// ・曲を聞いている間だけ、画面を消しても音が流れるようにする（listen）
+/// ・精霊ごとの振動・誕生シーンの鼓動（haptic・hapticStop）
+/// ・ウィジェットとお知らせの絵をそろえる（art・noticeArt）、ウィジェットでめくった札を Web の側へ渡す（drawn）
 @objc(IrotohaPlugin)
 public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "IrotohaPlugin"
@@ -90,7 +95,13 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "savePhoto", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "review", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hapticStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "art", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "noticeArt", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "drawn", returnType: CAPPluginReturnPromise)
     ]
     private var routeObserver: NSObjectProtocol?
 
@@ -105,7 +116,7 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         if let routeObserver = routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
     }
 
-    /// 覚えている行き先（today・iro）を1回だけ渡す。無ければ name は ""
+    /// 覚えている行き先（today・iro・fuda）を1回だけ渡す。無ければ name は ""
     @objc func route(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["name": IrotohaRoute.take()]) }
     }
@@ -120,7 +131,8 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         return keepPrefixes.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
     }
 
-    /// ウィジェットに出す文を書く。days は [{ d: "2026-12-25", name, color, hex, word, line }] を14日ぶんまで
+    /// ウィジェットに出す文を書く。days は [{ d: "2026-12-25", name, color, hex, word, line, … }] を14日ぶんまで。
+    /// 今日の札：ci＝札の番号・cd＝向き・ct＝札の名前・cr＝読み・ck＝絵の名前（art の k）・op＝"1" はアプリでもうひいた日
     @objc func widget(_ call: CAPPluginCall) {
         guard let store = UserDefaults(suiteName: IrotohaShared.group) else {
             call.resolve(["ok": false])
@@ -131,13 +143,15 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         for item in raw.prefix(31) {
             guard let day = item["d"] as? String, day.count == 10 else { continue }
             var row: [String: String] = ["d": day]
-            for key in ["name", "color", "hex", "word", "line"] {
+            for key in ["name", "color", "hex", "word", "line", "ci", "cd", "ct", "ck", "op"] {
                 if let text = item[key] as? String { row[key] = String(text.prefix(120)) }
             }
+            if let text = item["cr"] as? String { row["cr"] = String(text.prefix(300)) }
             days.append(row)
         }
         if days.isEmpty {
             store.removeObject(forKey: IrotohaShared.daysKey)
+            store.removeObject(forKey: IrotohaShared.drawnKey)   // 記録を消した人の、めくった控えも残さない
         } else if let data = try? JSONSerialization.data(withJSONObject: days) {
             store.set(data, forKey: IrotohaShared.daysKey)
         }
@@ -187,6 +201,61 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
             IrotohaBar.shared.look(self.bridge?.webView)
             call.resolve(["ok": true])
         }
+    }
+
+    /// 曲を聞きはじめた・やめた。聞いている間は playback（画面を消しても流れる）、やめたら元の ambient（マナーモードに従い、ほかの曲と混ざる）
+    @objc func listen(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                if on {
+                    try session.setCategory(.playback, mode: .default, options: [])
+                    try session.setActive(true)
+                } else {
+                    try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+                }
+                call.resolve(["ok": true])
+            } catch {
+                call.resolve(["ok": false])
+            }
+        }
+    }
+
+    /// 形のある振動を鳴らす。p は [{ t, i, s, d, i2 }]（IrotohaHaptics.swift）。鳴らせない端末では ok が false
+    @objc func haptic(_ call: CAPPluginCall) {
+        let points = (call.getArray("p", JSObject.self) ?? []).map { $0 as [String: Any] }
+        DispatchQueue.main.async { call.resolve(["ok": IrotohaHaptics.shared.play(points)]) }
+    }
+
+    @objc func hapticStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            IrotohaHaptics.shared.stop()
+            call.resolve(["ok": true])
+        }
+    }
+
+    /// 絵をそろえる。items は [{ k: 名前, u: "/art/…webp", m: "trim"・"face"・"plain", w: 大きさ, bg: 地の色 }]。返す have は、そろった名前
+    @objc func art(_ call: CAPPluginCall) {
+        let items = (call.getArray("items", JSObject.self) ?? []).map { $0 as [String: Any] }
+        IrotohaArt.sync(items) { map in
+            WidgetCenter.shared.reloadAllTimelines()
+            call.resolve(["have": Array(map.keys)])
+        }
+    }
+
+    /// お知らせに付ける絵の写しを作る。want は { "71000": "sp_face" }。返す files は { "71000": "file://…" }
+    @objc func noticeArt(_ call: CAPPluginCall) {
+        var want: [String: String] = [:]
+        for (id, key) in call.getObject("want") ?? [:] { if let key = key as? String { want[id] = key } }
+        IrotohaArt.copies(want) { files in call.resolve(["files": files]) }
+    }
+
+    /// ウィジェットでめくった札の控え。[{ d: 日, i: 札の番号, r: 向き, at: 時刻（ミリ秒の字） }]。何度聞いても同じ控えを返す（2回記録しないのは Web の側で見る）
+    @objc func drawn(_ call: CAPPluginCall) {
+        let data = UserDefaults(suiteName: IrotohaShared.group)?.data(forKey: IrotohaShared.drawnKey)
+        let rows = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [[String: String]] } ?? []
+        call.resolve(["list": rows])
     }
 
     /// アプリの中の Safari の画面でひらく（http・https だけ）

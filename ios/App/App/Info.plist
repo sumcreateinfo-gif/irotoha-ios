@@ -40,6 +40,10 @@
 	<false/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>待ち受けやシェアの画像を、写真に保存するために使います。</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationShortcutItems</key>
 	<array>
 		<dict>

@@ -36,6 +36,17 @@ jobs:
             while [ $SECONDS -lt $((10#$t + ${T0:=$SECONDS})) ]; do sleep 0.3; done
             xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/shots/$t.png"
           done
+      # ウィジェットの見た目：本物の絵を取って、大きさごとに画像にする（App/WidgetShots.swift。実機とストアの build には入らない）
+      - name: ウィジェットの写しを撮る
+        run: |
+          ID="$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)"
+          xcrun simctl terminate "$ID" com.irotoha.app || true
+          xcrun simctl launch "$ID" com.irotoha.app -widgetShots \
+            /art/1-g-l.ec456b0157.webp /tarot/s/tarot-back-v3.webp /tarot/s/tarot-major-17-rainbow-v5.webp /hanoko/01-01.webp
+          DIR="$(xcrun simctl get_app_container "$ID" com.irotoha.app data)/Documents/widget"
+          for i in $(seq 1 60); do [ -f "$DIR/done.txt" ] && break; sleep 1; done
+          cat "$DIR/done.txt"
+          cp -R "$DIR" "$RUNNER_TEMP/shots/widget"
       - uses: actions/upload-artifact@v4
         with:
           name: shots
