@@ -5,12 +5,13 @@ import UIKit
 /// 「曲を聞く」（ずかんの BGM）を、アプリの側で鳴らす。画面の側（JavaScript）は裏で何分も止まることがあるので、
 /// 曲の並び・次の曲・くり返し・重ねる音・眠るタイマー・ロック画面のボタンは、すべてここで受け持つ（2027-01-01）。
 /// 画面の側は src/sound.js の listen。頼みは橋 player（a＝play・set・pause・resume・stop・seek・state）、知らせは player の出来事。
-/// 鳴らせるのは https://irotoha.com の /bgm/ と /bgm_kasane/ だけ
+/// 鳴らせるのは https://irotoha.com の /bgm/ と /bgm_kasane/ だけ。
+/// 曲は端末に保存してから鳴らす（IrotohaSongFile）。流しながらだと曲の長さが分からず、終わっても次へ移らないことがあった（2027-01-01 に測った）
 final class IrotohaPlayer: NSObject {
     static let shared = IrotohaPlayer()
 
     private struct Song { let name: String; let url: URL; let title: String; let art: URL? }
-    private struct Slot { let item: AVPlayerItem; let index: Int; let order: [Song]? }   // order：混ぜ直した並び（その曲に移ったときに入れかえる）
+    private struct Slot { var item: AVPlayerItem?; let index: Int; let order: [Song]? }   // item：保存が済むまで nil・order：混ぜ直した並び（その曲に移ったときに入れかえる）
 
     /// 画面の側へ知らせる
     var emit: (([String: Any]) -> Void)?
@@ -29,6 +30,11 @@ final class IrotohaPlayer: NSObject {
     private var volume: Float = 0.75
     private var gain: Float = 1
     private var layers: [String: (player: AVQueuePlayer, looper: AVPlayerLooper, level: Float)] = [:]
+    private var layerWanted: [String: Float] = [:]
+    private var ticket = 0                // 鳴らし始めるたびに増える（前の頼みの保存が後から済んでも使わない）
+    private var nextTicket = 0
+    private var loading = false
+    private var startSeconds: Double = 0
     private var timerKind = ""
     private var timerEnd: Date?
     private var ticker: Timer?
@@ -124,38 +130,72 @@ final class IrotohaPlayer: NSObject {
         setRemote(true)
     }
 
-    private func makeItem(_ song: Song) -> AVPlayerItem { AVPlayerItem(url: song.url) }
+    private func makeItem(_ file: URL) -> AVPlayerItem {
+        AVPlayerItem(asset: AVURLAsset(url: file, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]))
+    }
 
     private func start(at index: Int, from seconds: Double = 0) {
         ended = false
         pausedByBackground = false
         pausedByInterruption = false
         player.removeAllItems()
-        next = nil
-        let item = makeItem(songs[index])
-        current = Slot(item: item, index: index, order: nil)
-        player.insert(item, after: nil)
-        if seconds > 0 { item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), completionHandler: nil) }
-        watch(item)
-        prepareNext()
+        dropNext()
+        statusObserver = nil
+        current = Slot(item: nil, index: index, order: nil)
+        startSeconds = seconds
         heard = 0
         heardFrom = Date()
         wantsPlay = true
-        applyVolume()
-        player.play()
-        playLayers()
+        load()
         updateNowPlaying()
+    }
+
+    /// いまの曲を端末に用意して、鳴らす
+    private func load() {
+        guard let slot = current else { return }
+        ticket += 1
+        loading = true
+        let mine = ticket
+        let task = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
+        IrotohaSongFile.get(songs[slot.index].url) { [weak self] file in
+            defer { UIApplication.shared.endBackgroundTask(task) }
+            guard let self = self, self.ticket == mine, self.current != nil else { return }
+            self.loading = false
+            guard let file = file else { self.recover(); return }
+            let item = self.makeItem(file)
+            self.current?.item = item
+            self.player.removeAllItems()
+            self.player.insert(item, after: nil)
+            if self.startSeconds > 0 { item.seek(to: CMTime(seconds: self.startSeconds, preferredTimescale: 600), completionHandler: nil) }
+            self.watch(item)
+            self.applyVolume()
+            if self.wantsPlay {
+                self.player.play()
+                self.playLayers()
+            }
+            self.prepareNext()
+            self.updateNowPlaying()
+        }
+    }
+
+    private func dropNext() {
+        nextTicket += 1
+        if let item = next?.item { player.remove(item) }
+        next = nil
     }
 
     /// 次の曲を先に用意しておく（切れ目を作らない・画面の側が止まっていても進む）
     private func prepareNext() {
-        guard let slot = current else { return }
-        if let old = next { player.remove(old.item); next = nil }
-        guard let (index, order) = following(slot.index) else { return }
-        let item = makeItem((order ?? songs)[index])
-        guard player.canInsert(item, after: slot.item) else { return }
-        player.insert(item, after: slot.item)
-        next = Slot(item: item, index: index, order: order)
+        dropNext()
+        guard let slot = current, let item = slot.item, let (index, order) = following(slot.index) else { return }
+        let mine = nextTicket
+        IrotohaSongFile.get((order ?? songs)[index].url) { [weak self] file in
+            guard let self = self, self.nextTicket == mine, self.current?.item === item, let file = file else { return }
+            let made = self.makeItem(file)
+            guard self.player.canInsert(made, after: item) else { return }
+            self.player.insert(made, after: item)
+            self.next = Slot(item: made, index: index, order: order)
+        }
     }
 
     private func following(_ index: Int) -> (Int, [Song]?)? {
@@ -195,7 +235,7 @@ final class IrotohaPlayer: NSObject {
         guard let slot = current else { return }
         begin()
         if ended { start(at: slot.index); return }
-        if slot.item.status == .failed { start(at: slot.index, from: position()); return }
+        if slot.item == nil ? !loading : slot.item?.status == .failed { start(at: slot.index, from: position()); return }
         pausedByBackground = false
         pausedByInterruption = false
         if heardFrom == nil { heardFrom = Date() }
@@ -213,8 +253,11 @@ final class IrotohaPlayer: NSObject {
         player.removeAllItems()
         statusObserver = nil
         current = nil
-        next = nil
+        dropNext()
+        ticket += 1
+        loading = false
         heardFrom = nil
+        layerWanted = [:]
         layers.values.forEach { $0.looper.disableLooping(); $0.player.removeAllItems() }
         layers = [:]
         clearTimer()
@@ -229,6 +272,7 @@ final class IrotohaPlayer: NSObject {
     private func seek(_ seconds: Double) {
         guard let slot = current else { return }
         if ended { start(at: slot.index, from: max(0, seconds)); return }
+        if slot.item == nil { startSeconds = max(0, seconds); return }
         player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { [weak self] _ in
             DispatchQueue.main.async { self?.updateNowPlaying(); self?.send("info") }
         }
@@ -243,14 +287,20 @@ final class IrotohaPlayer: NSObject {
 
     @objc private func itemEnded(_ note: Notification) {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, let slot = self.current, (note.object as? AVPlayerItem) === slot.item else { return }
+            guard let self = self, let slot = self.current, let item = slot.item, (note.object as? AVPlayerItem) === item else { return }
             self.markHeard()
             var done = self.state("done")
             done["h"] = self.heard
             self.emit?(done)
             self.heard = 0
             self.retries = 0
-            guard let following = self.next else {
+            if self.next == nil, let (index, order) = self.following(slot.index) {   // 次の曲の保存がまだ：済みしだい鳴らす
+                if let order = order { self.songs = order }
+                self.start(at: index)
+                self.send("track")
+                return
+            }
+            guard let following = self.next, let nextItem = following.item else {
                 self.wantsPlay = false
                 self.ended = true
                 self.layers.values.forEach { $0.player.pause() }
@@ -259,10 +309,11 @@ final class IrotohaPlayer: NSObject {
                 return
             }
             if let order = following.order { self.songs = order }
-            self.current = Slot(item: following.item, index: following.index, order: nil)
-            self.next = nil
+            self.current = Slot(item: nextItem, index: following.index, order: nil)
+            self.next = nil   // もう前へ出たので、player からは外さない
+            self.startSeconds = 0
             self.heardFrom = Date()
-            self.watch(following.item)
+            self.watch(nextItem)
             self.prepareNext()
             if self.wantsPlay { self.player.play() }
             self.updateNowPlaying()
@@ -272,7 +323,7 @@ final class IrotohaPlayer: NSObject {
 
     @objc private func itemFailed(_ note: Notification) {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, (note.object as? AVPlayerItem) === self.current?.item else { return }
+            guard let self = self, let item = self.current?.item, (note.object as? AVPlayerItem) === item else { return }
             self.recover()
         }
     }
@@ -296,8 +347,10 @@ final class IrotohaPlayer: NSObject {
         let task = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             defer { UIApplication.shared.endBackgroundTask(task) }
-            guard let self = self, self.wantsPlay, self.current?.item === slot.item else { return }
-            self.start(at: slot.index, from: seconds)
+            guard let self = self, self.wantsPlay, self.current?.item === slot.item, !self.loading else { return }
+            self.startSeconds = seconds
+            self.current?.item = nil
+            self.load()
         }
     }
 
@@ -358,6 +411,7 @@ final class IrotohaPlayer: NSObject {
                   let level = (row["v"] as? NSNumber)?.floatValue, level > 0 else { return nil }
             return (url, min(1, level))
         }
+        layerWanted = wanted.mapValues { $0.1 }
         for (name, layer) in layers where wanted[name] == nil {
             layer.looper.disableLooping()
             layer.player.removeAllItems()
@@ -365,11 +419,15 @@ final class IrotohaPlayer: NSObject {
         }
         for (name, value) in wanted {
             if layers[name] != nil { layers[name]?.level = value.1; continue }
-            let queue = AVQueuePlayer()
-            layers[name] = (queue, AVPlayerLooper(player: queue, templateItem: AVPlayerItem(url: value.0)), value.1)
+            IrotohaSongFile.get(value.0) { [weak self] file in
+                guard let self = self, let file = file, let level = self.layerWanted[name], self.layers[name] == nil, self.current != nil else { return }
+                let queue = AVQueuePlayer()
+                self.layers[name] = (queue, AVPlayerLooper(player: queue, templateItem: self.makeItem(file)), level)
+                self.applyVolume()
+                if self.wantsPlay, !self.loading { self.playLayers() }
+            }
         }
         applyVolume()
-        if wantsPlay { playLayers() }
     }
 
     private func playLayers() { layers.values.forEach { $0.player.play() } }
@@ -474,12 +532,13 @@ final class IrotohaPlayer: NSObject {
     // MARK: - いまの様子
 
     private func position() -> Double {
-        let seconds = current?.item.currentTime().seconds ?? 0
+        guard let item = current?.item else { return startSeconds }
+        let seconds = item.currentTime().seconds
         return seconds.isFinite ? max(0, seconds) : 0
     }
 
     private func duration() -> Double {
-        let seconds = current?.item.duration.seconds ?? 0
+        let seconds = current?.item?.duration.seconds ?? 0
         return seconds.isFinite ? max(0, seconds) : 0
     }
 
@@ -505,5 +564,44 @@ final class IrotohaPlayer: NSObject {
         out["l"] = layers.values.filter { $0.player.timeControlStatus == .playing }.count   // いま鳴っている重ねる音の数
         if !timerKind.isEmpty { out["tm"] = ["k": timerKind, "end": (timerEnd?.timeIntervalSince1970 ?? 0) * 1000] }
         return out
+    }
+}
+
+/// 曲のファイルを端末（Caches/bgm）に保存して使う。住所の版（?v=）が変わったら取り直す。多くて80個まで
+enum IrotohaSongFile {
+    private static let folder: URL = {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("bgm", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }()
+
+    /// done はメインで呼ぶ。取れなければ nil
+    static func get(_ url: URL, done: @escaping (URL?) -> Void) {
+        let version = (url.query ?? "").filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(40)
+        let kind = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
+        let file = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent + "-" + version + "." + kind)
+        if FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+            DispatchQueue.main.async { done(file) }
+            return
+        }
+        URLSession.shared.downloadTask(with: url) { temporary, response, _ in
+            var result: URL?
+            if let temporary = temporary, (response as? HTTPURLResponse)?.statusCode == 200, response?.mimeType?.hasPrefix("audio/") == true {
+                if !FileManager.default.fileExists(atPath: file.path) { try? FileManager.default.moveItem(at: temporary, to: file) }
+                if FileManager.default.fileExists(atPath: file.path) { result = file }
+            }
+            DispatchQueue.main.async {
+                done(result)
+                trim()
+            }
+        }.resume()
+    }
+
+    private static func trim() {
+        let key = URLResourceKey.contentModificationDateKey
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [key]), files.count > 80 else { return }
+        let old = files.sorted { ((try? $0.resourceValues(forKeys: [key]))?.contentModificationDate ?? .distantPast) < ((try? $1.resourceValues(forKeys: [key]))?.contentModificationDate ?? .distantPast) }
+        old.prefix(files.count - 80).forEach { try? FileManager.default.removeItem(at: $0) }
     }
 }
