@@ -33,12 +33,11 @@ jobs:
           system_profiler SPAudioDataType | tee "$OUT/audio.txt"
           APP="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'App.app' | head -1)"
           MIN=16
-          if [ "${{ matrix.mode }}" = kyoku ]; then sed -i '' 's/ks:{rain:3}/ks:{}/' "$APP/public/bgm_seed.js"; grep -c 'ks:{}' "$APP/public/bgm_seed.js"; fi   # 重ねる音なし
           ID="$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]' | head -1 | grep -oE '[0-9A-F-]{36}')"
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           open -a Simulator --args -CurrentDeviceUDID "$ID"; sleep 10
           xcrun simctl install "$ID" "$APP"
-          xcrun simctl launch "$ID" com.irotoha.app -bgmTest
+          xcrun simctl launch "$ID" com.irotoha.app -bgmTest $([ "${{ matrix.mode }}" = ame ] && echo -rain)
           LOG="$(xcrun simctl get_app_container "$ID" com.irotoha.app data)/Documents/bgm.log"
           for i in $(seq 1 180); do grep -q '^[0-9]* START' "$LOG" 2>/dev/null && break; sleep 1; done
           sleep 25; xcrun simctl io "$ID" screenshot "$OUT/0_mae.png"; cat "$LOG"
@@ -56,7 +55,7 @@ jobs:
           xcrun simctl io "$ID" screenshot "$OUT/3_modosu.png" || true
           cp "$(dirname "$LOG")"/*.log "$OUT/"
           xcrun simctl spawn "$ID" log show --last $((MIN + 3))m --style compact --predicate 'eventMessage CONTAINS "com.irotoha.app" AND (eventMessage CONTAINS[c] "suspend" OR eventMessage CONTAINS[c] "MediaPlayback" OR eventMessage CONTAINS[c] "audio")' 2>/dev/null | cut -c1-400 | head -3000 > "$OUT/sys.txt" || true
-          cat "$OUT/marks.txt"; cat "$OUT/bgm.log" "$OUT/ev.log"
+          cat "$OUT/marks.txt"; cat "$OUT/bgm.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

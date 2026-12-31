@@ -264,21 +264,28 @@ final class BgmProbe {
                 try? "\(r ?? "-")".write(to: self.url.deletingLastPathComponent().appendingPathComponent("ev.log"), atomically: true, encoding: .utf8)
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript(self.js("bgm_seed")) { r, e in self.put("SEED \(r ?? "-") \(e?.localizedDescription ?? "")") } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
-            self.web?.callAsyncJavaScript(self.js("bgm_start"), arguments: [:], in: nil, in: .page) { result in
-                switch result {
-                case .success(let v): self.put("START \(v)")
-                case .failure(let e): self.put("START_ERR \(e)")
-                }
-                self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in self.sample() }
+        // 画面の側を通さず、アプリの再生だけを測る
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+            let args = ProcessInfo.processInfo.arguments
+            let player = IrotohaPlayer.shared, before = player.emit
+            player.emit = { data in self.log("E", data); before?(data) }
+            let names = ["scr_know", "scr_tsuyomi", "scr_suna", "scr_reveal", "scr_leaf", "scr_leaf_ganbari", "scr_leaf_hito", "scr_leaf_korekara"]
+            var options: [String: Any] = ["a": "play", "c": 1, "i": 0, "rep": "all", "shuf": 0, "bg": true, "vol": 0.75,
+                "q": names.map { ["n": $0, "u": "https://irotoha.com/bgm/\($0).mp3", "t": $0, "art": "https://irotoha.com/apple-touch-icon.png"] }]
+            if args.contains("-rain") {
+                options["ks"] = ["rain": ["u": "https://irotoha.com/bgm_kasane/rain.mp3", "v": 0.65]]
+                options["tm"] = ["k": "sleep", "end": (Date().timeIntervalSince1970 + 14 * 60) * 1000]
+            }
+            self.log("START", player.handle(options))
+            self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
+                self.log("N cat=\(AVAudioSession.sharedInstance().category.rawValue) app=\(UIApplication.shared.applicationState.rawValue)", player.handle(["a": "state"]))
             }
         }
     }
-    private func sample() {
-        let state = UIApplication.shared.applicationState.rawValue   // 0＝前・1＝途中・2＝裏
-        let session = AVAudioSession.sharedInstance()
-        put("N state=\(state) cat=\(session.category.rawValue)")
+    private func log(_ head: String, _ data: [String: Any]) {
+        var short = data; short["o"] = nil
+        let json = (try? JSONSerialization.data(withJSONObject: short, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "-"
+        put(head + " " + json)
     }
 }
 #endif
