@@ -219,12 +219,12 @@ class IrotohaViewController: CAPBridgeViewController {
     }catch(e){}})();
     """
 
-    override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
-        let configuration = super.webViewConfiguration(for: instanceConfiguration)
+    /// 仕込みは、画面を作る直前に入れる。webViewConfiguration(for:) で入れると、そのあと Capacitor が userContentController を取りかえるので捨てられる（2027-01-01 に見つけた）
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.ambientScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
-        return configuration
+        return super.webView(with: frame, configuration: configuration)
     }
 }
 
