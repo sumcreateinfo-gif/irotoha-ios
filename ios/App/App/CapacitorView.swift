@@ -110,6 +110,7 @@ class IrotohaViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         // アプリだけの機能（ウィジェットの文・アプリの画面でないページを Safari の画面でひらく）を足す
         bridge?.registerPluginInstance(IrotohaPlugin())
+        bridge?.registerPluginInstance(IrotohaShake())   // 端末を振る（おみくじ）
         linkObserver = NotificationCenter.default.addObserver(forName: IrotohaLink.opened, object: nil, queue: .main) { [weak self] _ in
             self?.openPendingLink()
         }
