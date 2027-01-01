@@ -84,9 +84,9 @@ enum CalendarShade: String, AppEnum {
     var level: Double {
         switch self {
         case .none: return 0
-        case .light: return 0.16
-        case .middle: return 0.3
-        case .deep: return 0.46
+        case .light: return 0.14
+        case .middle: return 0.27
+        case .deep: return 0.4
         }
     }
 }

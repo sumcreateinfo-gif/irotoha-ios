@@ -562,7 +562,7 @@ struct LockCalendarView: View {
                 ForEach(rows.indices, id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(rows[row].indices, id: \.self) { column in
-                            number(rows[row][column], size).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            number(rows[row][column], size, area.size.width / 7).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                 }
@@ -573,7 +573,7 @@ struct LockCalendarView: View {
         .accessibilityLabel("今日は\(dateText(date))。" + rows.joined().filter { shades.level($0) > 0 }.map(\.spoken).joined(separator: "、"))
     }
 
-    @ViewBuilder private func number(_ day: CalendarCell, _ size: CGFloat) -> some View {
+    @ViewBuilder private func number(_ day: CalendarCell, _ size: CGFloat, _ column: CGFloat) -> some View {
         let text = Text("\(day.number)").font(.system(size: size, weight: day.isToday ? .bold : .semibold)).monospacedDigit().lineLimit(1).fixedSize()
         let level = shades.level(day)
         let shape = RoundedRectangle(cornerRadius: size * 0.34)
@@ -586,7 +586,7 @@ struct LockCalendarView: View {
                 text.opacity(day.isWeekend && level == 0 ? 0.7 : 1)
             }
         }
-        .frame(width: size * 1.64, height: size * 1.36)
+        .frame(width: min(size * 1.64, column - 2), height: size * 1.36)
         .compositingGroup()
         .widgetAccentable(day.isToday)
     }
