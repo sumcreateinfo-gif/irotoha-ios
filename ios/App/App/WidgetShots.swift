@@ -86,10 +86,12 @@ enum WidgetShots {
             renderer.scale = 3
             try? renderer.uiImage?.pngData()?.write(to: out.appendingPathComponent("color_" + name + ".png"))
         }
-        let first = CalendarPaint(today: "#9CC44A", good: "#E3B23C", bad: "#8A8F98", birth: "#F07FA8")
+        let first = CalendarPaint(today: "#7ED957", good: "#FFC61A", bad: "#8FA6C4", birth: "#FF6FAE")
         var week = first
-        week.saturday = "#4472D8"; week.sunday = "#E5484D"; week.today = "#FFF7D6"
+        week.saturday = "#3D82FF"; week.sunday = "#FF4D5E"; week.today = "#FFF7D6"
         let square = CGSize(width: 158, height: 158), tiny = CGSize(width: 141, height: 141)
+        // 選べる9色とラッキーカラーの例を1列に
+        color("0_zenshoku", .systemMedium, CGSize(width: 338, height: 158), [2027, 1, 1], CalendarPaint(today: "#C3D825", good: "#1FCB74", bad: "#9A63FF", birth: "#1FC3FF", saturday: "#FF8A1F", sunday: "#FF4D5E"))
         color("1_s", .systemSmall, square, [2027, 1, 15], first)
         color("2_s_donichi", .systemSmall, square, [2027, 1, 15], week)
         color("3_s_yoru", .systemSmall, square, [2027, 1, 15], first, dark: true)

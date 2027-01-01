@@ -132,7 +132,7 @@ struct ColorCalendarEntry: TimelineEntry {
     let marks: CalendarMarks
     let paint: CalendarPaint
 
-    static let basic = CalendarPaint(today: "#9CC44A", good: "#E3B23C", bad: "#8A8F98", birth: "#F07FA8")
+    static let basic = CalendarPaint(today: "#7ED957", good: "#FFC61A", bad: "#8FA6C4", birth: "#FF6FAE")
 }
 
 /// 設定で選べる色
@@ -149,16 +149,16 @@ enum CalendarColor: String, AppEnum {
     func hex(_ lucky: String?) -> String? {
         switch self {
         case .none: return nil
-        case .lucky: return lucky ?? "#9CC44A"   // まだ届いていない日は緑
-        case .gold: return "#E3B23C"
-        case .red: return "#E5484D"
-        case .pink: return "#F07FA8"
-        case .orange: return "#F08A3C"
-        case .green: return "#4FA866"
-        case .sky: return "#56BFE0"
-        case .blue: return "#4472D8"
-        case .purple: return "#9566CC"
-        case .gray: return "#8A8F98"
+        case .lucky: return lucky ?? "#7ED957"   // まだ届いていない日は緑
+        case .gold: return "#FFC61A"
+        case .red: return "#FF4D5E"
+        case .pink: return "#FF6FAE"
+        case .orange: return "#FF8A1F"
+        case .green: return "#1FCB74"
+        case .sky: return "#1FC3FF"
+        case .blue: return "#3D82FF"
+        case .purple: return "#9A63FF"
+        case .gray: return "#8FA6C4"
         }
     }
 }

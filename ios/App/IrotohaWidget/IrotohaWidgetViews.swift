@@ -639,6 +639,42 @@ struct CalendarPaint: Equatable {
     }
 }
 
+/// カラーのカレンダーの地と字。色が濁らないように、明るいほうは白、暗いほうは深い紺
+struct GlassTone {
+    let dark: Bool
+    var ink: Color { dark ? .white : Color(rgb: 0x34384A) }
+    var inkOnColor: Color { dark ? Color(rgb: 0x1D2746) : ink }
+    var paper: LinearGradient {
+        LinearGradient(colors: dark ? [Color(rgb: 0x1D2746), Color(rgb: 0x2C3A63)] : [.white, Color(rgb: 0xF3F8FC)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// 白を混ぜた色（暗い地で沈まないように）
+    func tint(_ hexText: String) -> Color {
+        var value: UInt64 = 0
+        guard dark, hexText.count == 7, Scanner(string: String(hexText.dropFirst())).scanHexInt64(&value) else { return Color(hexText: hexText).opacity(dark ? 0.94 : 0.42) }
+        let part = { (shift: UInt64) -> Double in (Double((value >> shift) & 0xFF) / 255.0) * 0.5 + 0.5 }
+        return Color(red: part(16), green: part(8), blue: part(0)).opacity(0.94)
+    }
+
+    /// 2つ以上の色は、なめらかにつなぐ
+    func fill(_ colors: [String]) -> LinearGradient {
+        let count = Double(colors.count)
+        let stops = colors.indices.flatMap { index -> [Gradient.Stop] in
+            let from = Double(index) / count, soft = count > 1 ? 0.3 / count : 0
+            return [Gradient.Stop(color: tint(colors[index]), location: index == 0 ? 0 : from + soft),
+                    Gradient.Stop(color: tint(colors[index]), location: index == colors.count - 1 ? 1 : from + 1 / count - soft)]
+        }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// ガラスのような上からの光
+    var shine: LinearGradient {
+        LinearGradient(stops: [Gradient.Stop(color: .white.opacity(dark ? 0.4 : 0.55), location: 0), Gradient.Stop(color: .white.opacity(0), location: 0.6)], startPoint: .top, endPoint: .bottom)
+    }
+
+    func edge(_ hexText: String) -> Color { dark ? .white.opacity(0.55) : Color(hexText: hexText).opacity(0.6) }
+}
+
 struct ColorCalendarView: View {
     let family: WidgetFamily
     let date: Date
@@ -648,7 +684,7 @@ struct ColorCalendarView: View {
     @Environment(\.widgetRenderingMode) private var mode
     private static let week = ["月", "火", "水", "木", "金", "土", "日"]
 
-    private var tone: DayTone { scheme == .dark ? .night : .morning }
+    private var tone: GlassTone { GlassTone(dark: scheme == .dark) }
     /// 小＝今月・中＝今週と来週
     private var rows: [[CalendarCell?]] { family == .systemMedium ? CalendarCell.twoWeeks(date, marks) : CalendarCell.month(date, marks) }
 
@@ -686,14 +722,17 @@ struct ColorCalendarView: View {
             let shape = RoundedRectangle(cornerRadius: size * 0.36)
             ZStack {
                 if mode == .fullColor {
-                    // 2つ以上当てはまる日は、縦に分けて塗る
-                    HStack(spacing: 0) { ForEach(colors.indices, id: \.self) { Color(hexText: colors[$0]).opacity(0.5) } }
-                        .clipShape(shape)
+                    if let first = colors.first {
+                        shape.fill(tone.fill(colors))
+                        shape.fill(tone.shine)
+                        shape.strokeBorder(tone.edge(first), lineWidth: 0.8)
+                    }
                 } else if !colors.isEmpty {
                     shape.fill(tone.ink.opacity(0.22))   // ホーム画面を1色に染める設定のとき
                 }
                 if day.isToday && paint.today != nil { shape.strokeBorder(tone.ink, lineWidth: max(1.2, size * 0.1)) }
                 Text("\(day.number)").font(.system(size: size, weight: day.isToday ? .bold : .semibold)).monospacedDigit().lineLimit(1).fixedSize()
+                    .foregroundColor(mode == .fullColor && !colors.isEmpty ? tone.inkOnColor : tone.ink)
                     .opacity(day.isWeekend && colors.isEmpty ? 0.7 : 1)
             }
             .frame(width: min(box.width - 2, size * 2), height: min(box.height - 2, size * 1.55))
@@ -710,7 +749,7 @@ struct ColorCalendarWidgetView: View {
     let marks: CalendarMarks
     let paint: CalendarPaint
     @Environment(\.colorScheme) private var scheme
-    private var paper: LinearGradient { (scheme == .dark ? DayTone.night : DayTone.morning).paper }
+    private var paper: LinearGradient { GlassTone(dark: scheme == .dark).paper }
 
     var body: some View {
         let view = ColorCalendarView(family: family, date: date, marks: marks, paint: paint)
@@ -727,7 +766,7 @@ struct ColorCalendarWidgetView: View {
         @Environment(\.colorScheme) private var scheme
         var body: some View {
             ColorCalendarView(family: inner.family, date: inner.date, marks: inner.marks, paint: inner.paint)
-                .background((scheme == .dark ? DayTone.night : DayTone.morning).paper)
+                .background(GlassTone(dark: scheme == .dark).paper)
         }
     }
     #endif
