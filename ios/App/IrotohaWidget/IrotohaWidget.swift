@@ -60,6 +60,7 @@ struct IrotohaWidgets: WidgetBundle {
 struct CalendarEntry: TimelineEntry {
     let date: Date
     let marks: CalendarMarks
+    var shades = LockShades()
 
     /// いまと、この先14日の0時
     static func days(_ marks: CalendarMarks) -> [CalendarEntry] {
@@ -72,26 +73,48 @@ struct CalendarEntry: TimelineEntry {
     }
 }
 
-/// ウィジェットの設定（iOS 17 から）：印を出すかどうかを、2つ別々に選ぶ
+/// ロック画面の塗りの濃さ
+@available(iOS 17.0, iOSApplicationExtension 17.0, *)
+enum CalendarShade: String, AppEnum {
+    case none, light, middle, deep
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "濃さ"
+    static var caseDisplayRepresentations: [CalendarShade: DisplayRepresentation] = [.none: "なし", .light: "うすい", .middle: "ふつう", .deep: "こい"]
+
+    var level: Double {
+        switch self {
+        case .none: return 0
+        case .light: return 0.16
+        case .middle: return 0.3
+        case .deep: return 0.46
+        }
+    }
+}
+
+/// ウィジェットの設定（iOS 17 から）：数字のうしろの塗りを、1つずつ選ぶ
 @available(iOS 17.0, iOSApplicationExtension 17.0, *)
 struct CalendarOptions: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "カレンダー"
-    static var description = IntentDescription("カレンダーに付ける印を選びます。")
-    @Parameter(title: "良い日（○）と悪い日（×）", default: true) var luck: Bool
-    @Parameter(title: "誕生日（♥）", default: true) var birthday: Bool
+    static var description = IntentDescription("数字のうしろの塗りの濃さを選びます。")
+    @Parameter(title: "良い日", default: .deep) var good: CalendarShade
+    @Parameter(title: "悪い日", default: .light) var bad: CalendarShade
+    @Parameter(title: "誕生日", default: .middle) var birth: CalendarShade
 }
 
 @available(iOS 17.0, iOSApplicationExtension 17.0, *)
 struct CalendarOptionsProvider: AppIntentTimelineProvider {
-    private func marks(_ options: CalendarOptions) -> CalendarMarks { CalendarMarks.load().only(luck: options.luck, birthday: options.birthday) }
+    private func entries(_ options: CalendarOptions) -> [CalendarEntry] {
+        let shades = LockShades(good: options.good.level, bad: options.bad.level, birth: options.birth.level)
+        return CalendarEntry.days(CalendarMarks.load()).map { CalendarEntry(date: $0.date, marks: $0.marks, shades: shades) }
+    }
     func placeholder(in context: Context) -> CalendarEntry { CalendarEntry(date: Date(), marks: CalendarMarks()) }
-    func snapshot(for configuration: CalendarOptions, in context: Context) async -> CalendarEntry { CalendarEntry(date: Date(), marks: marks(configuration)) }
+    func snapshot(for configuration: CalendarOptions, in context: Context) async -> CalendarEntry { entries(configuration)[0] }
     func timeline(for configuration: CalendarOptions, in context: Context) async -> Timeline<CalendarEntry> {
-        Timeline(entries: CalendarEntry.days(marks(configuration)), policy: .atEnd)
+        Timeline(entries: entries(configuration), policy: .atEnd)
     }
 }
 
-/// iOS 16：設定を出せないので、印なしのカレンダー
+/// iOS 16：設定を出せないので、塗りなしのカレンダー
 struct PlainCalendarProvider: TimelineProvider {
     func placeholder(in context: Context) -> CalendarEntry { CalendarEntry(date: Date(), marks: CalendarMarks()) }
     func getSnapshot(in context: Context, completion: @escaping (CalendarEntry) -> Void) { completion(placeholder(in: context)) }
@@ -107,11 +130,11 @@ struct IrotohaCalendarWidget: Widget {
     private func configuration() -> some WidgetConfiguration {
         if #available(iOS 17.0, iOSApplicationExtension 17.0, *) {
             return AppIntentConfiguration(kind: Self.kind, intent: CalendarOptions.self, provider: CalendarOptionsProvider()) { entry in
-                LockCalendarWidgetView(date: entry.date, marks: entry.marks)
+                LockCalendarWidgetView(date: entry.date, marks: entry.marks, shades: entry.shades)
             }
         } else {
             return StaticConfiguration(kind: Self.kind, provider: PlainCalendarProvider()) { entry in
-                LockCalendarWidgetView(date: entry.date, marks: entry.marks)
+                LockCalendarWidgetView(date: entry.date, marks: entry.marks, shades: entry.shades)
             }
         }
     }
@@ -119,7 +142,7 @@ struct IrotohaCalendarWidget: Widget {
     var body: some WidgetConfiguration {
         configuration()
             .configurationDisplayName("カレンダー")
-            .description("今週と来週のカレンダーです。良い日と悪い日、誕生日の印は、入れるか選べます。")
+            .description("今週と来週のカレンダーです。良い日・悪い日・誕生日を塗る濃さを選べます。")
             .supportedFamilies([.accessoryRectangular])
             .contentMarginsDisabled()
     }

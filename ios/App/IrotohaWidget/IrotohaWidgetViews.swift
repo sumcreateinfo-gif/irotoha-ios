@@ -476,11 +476,6 @@ struct CalendarMarks: Equatable {
               let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: [String]] else { return CalendarMarks() }
         return CalendarMarks(good: Set(raw["good"] ?? []), bad: Set(raw["bad"] ?? []), birth: Set(raw["birth"] ?? []))
     }
-
-    /// 設定で切ったものを外す
-    func only(luck: Bool, birthday: Bool) -> CalendarMarks {
-        CalendarMarks(good: luck ? good : [], bad: luck ? bad : [], birth: birthday ? birth : [])
-    }
 }
 
 struct CalendarCell: Hashable {
@@ -534,83 +529,78 @@ struct CalendarCell: Hashable {
     var spoken: String { "\(number)日" + (isGood ? "　良い日" : "") + (isBad ? "　悪い日" : "") + (isBirth ? "　誕生日" : "") }
 }
 
-/// 良い日＝丸・悪い日＝ばつ・誕生日＝ハート。ロック画面は色が付かないので、形で分ける
-private struct DayMarks: View {
-    let day: CalendarCell
-    let size: CGFloat
-    var body: some View {
-        HStack(spacing: size * 0.3) {
-            if day.isGood { Image(systemName: "circle") }
-            if day.isBad { Image(systemName: "xmark") }
-            if day.isBirth { Image(systemName: "heart.fill") }
-        }
-        .font(.system(size: size, weight: .heavy))
-        .frame(height: size)
+/// ロック画面の塗りの濃さ（0＝塗らない）。ロック画面は色が付かないので、濃さで分ける
+struct LockShades: Equatable {
+    var good = 0.0
+    var bad = 0.0
+    var birth = 0.0
+
+    /// 2つ以上当てはまる日は、濃いほう
+    func level(_ day: CalendarCell) -> Double {
+        max(day.isGood ? good : 0, day.isBad ? bad : 0, day.isBirth ? birth : 0)
     }
 }
 
-/// 地は透明のまま、字だけ。今日は塗って、数字をくりぬく
+/// 地は透明のまま、字だけ。今日は塗って数字をくりぬく。良い日・悪い日・誕生日は、数字のうしろを透ける白で塗る
 struct LockCalendarView: View {
     let date: Date
     let marks: CalendarMarks
+    let shades: LockShades
     private static let week = ["月", "火", "水", "木", "金", "土", "日"]
 
     var body: some View {
         let rows = CalendarCell.twoWeeks(date, marks)
-        let marked = rows.joined().contains { $0.isGood || $0.isBad || $0.isBirth }
         GeometryReader { area in
-            let size = min(14, area.size.height / (marked ? 5.5 : 4.9))
+            let size = min(14, area.size.height / 4.9)
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { column in
-                        Text(Self.week[column]).font(.system(size: size * 0.88, weight: .semibold)).opacity(column > 4 ? 0.7 : 1)
-                            .frame(maxWidth: .infinity)
+                        Text(Self.week[column]).font(.system(size: size * 0.92, weight: .semibold)).opacity(column > 4 ? 0.7 : 1)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .frame(maxHeight: marked ? size * 1.15 : .infinity)
                 ForEach(rows.indices, id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(rows[row].indices, id: \.self) { column in
-                            VStack(spacing: size * 0.08) {
-                                number(rows[row][column], size)
-                                if marked { DayMarks(day: rows[row][column], size: size * 0.44) }
-                            }
-                            .frame(maxWidth: .infinity)
+                            number(rows[row][column], size).frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
-                    .frame(maxHeight: .infinity)
                 }
             }
-            .frame(width: area.size.width, height: area.size.height)
         }
         .foregroundColor(.primary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("今日は\(dateText(date))。" + rows.joined().filter { $0.isGood || $0.isBad || $0.isBirth }.map(\.spoken).joined(separator: "、"))
+        .accessibilityLabel("今日は\(dateText(date))。" + rows.joined().filter { shades.level($0) > 0 }.map(\.spoken).joined(separator: "、"))
     }
 
     @ViewBuilder private func number(_ day: CalendarCell, _ size: CGFloat) -> some View {
         let text = Text("\(day.number)").font(.system(size: size, weight: day.isToday ? .bold : .semibold)).monospacedDigit().lineLimit(1).fixedSize()
-        if day.isToday {
-            ZStack {
-                RoundedRectangle(cornerRadius: size * 0.34).fill(Color.primary).frame(width: size * 1.7, height: size * 1.24)
+        let level = shades.level(day)
+        let shape = RoundedRectangle(cornerRadius: size * 0.34)
+        ZStack {
+            if day.isToday {
+                shape.fill(Color.primary)
                 text.blendMode(.destinationOut)
+            } else {
+                if level > 0 { shape.fill(Color.primary.opacity(level)) }
+                text.opacity(day.isWeekend && level == 0 ? 0.7 : 1)
             }
-            .compositingGroup()
-            .widgetAccentable()
-        } else {
-            text.opacity(day.isWeekend ? 0.7 : 1).frame(height: size * 1.24)
         }
+        .frame(width: size * 1.64, height: size * 1.36)
+        .compositingGroup()
+        .widgetAccentable(day.isToday)
     }
 }
 
 struct LockCalendarWidgetView: View {
     let date: Date
     let marks: CalendarMarks
+    let shades: LockShades
     var body: some View {
         if #available(iOS 17.0, iOSApplicationExtension 17.0, *) {
-            LockCalendarView(date: date, marks: marks).containerBackground(for: .widget) { }.widgetURL(URL(string: "irotoha://today"))
+            LockCalendarView(date: date, marks: marks, shades: shades).containerBackground(for: .widget) { }.widgetURL(URL(string: "irotoha://today"))
         } else {
-            LockCalendarView(date: date, marks: marks).widgetURL(URL(string: "irotoha://today"))
+            LockCalendarView(date: date, marks: marks, shades: shades).widgetURL(URL(string: "irotoha://today"))
         }
     }
 }

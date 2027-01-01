@@ -52,13 +52,13 @@ enum WidgetShots {
         save("s_yoru", .systemSmall, CGSize(width: 158, height: 158), 20, line)
         save("m_hiru", .systemMedium, CGSize(width: 338, height: 158), 13, line)
         save("s_kara", .systemSmall, CGSize(width: 158, height: 158), 8, nil)
-        // ロック画面のカレンダー：印なし・良い日と悪い日・誕生日・両方、小さい iPhone、明るい壁紙、2月28日（2月29日生まれ）
+        // ロック画面のカレンダー：塗りなし・はじめの濃さ・良い日だけ・誕生日だけ、小さい iPhone、明るい壁紙、2月28日（2月29日生まれ）
         let marks = CalendarMarks(good: ["2026-12-30", "2027-01-01", "2027-01-05", "2027-01-08"], bad: ["2026-12-28", "2027-01-03", "2027-01-09"], birth: ["01-05", "01-07", "02-29"])
-        func cal(_ name: String, _ size: CGSize, _ ymd: [Int], _ marks: CalendarMarks, light: Bool = false) {
+        func cal(_ name: String, _ size: CGSize, _ ymd: [Int], _ shades: LockShades, light: Bool = false) {
             var gregorian = Calendar(identifier: .gregorian)
             gregorian.timeZone = TimeZone.current
             let date = gregorian.date(from: DateComponents(year: ymd[0], month: ymd[1], day: ymd[2], hour: 9)) ?? Date()
-            let view = LockCalendarView(date: date, marks: marks).environment(\.colorScheme, light ? .light : .dark)
+            let view = LockCalendarView(date: date, marks: marks, shades: shades).environment(\.colorScheme, light ? .light : .dark)
                 .frame(width: size.width, height: size.height).padding(14)
                 .background(light ? Color(red: 0.95, green: 0.87, blue: 0.9) : Color(red: 0.17, green: 0.19, blue: 0.33))
             let renderer = ImageRenderer(content: view)
@@ -66,13 +66,14 @@ enum WidgetShots {
             try? renderer.uiImage?.pngData()?.write(to: out.appendingPathComponent("cal_" + name + ".png"))
         }
         let wide = CGSize(width: 172, height: 76), mini = CGSize(width: 157, height: 67)
-        cal("1_nashi", wide, [2027, 1, 1], CalendarMarks())
-        cal("2_kichi", wide, [2027, 1, 1], marks.only(luck: true, birthday: false))
-        cal("3_tanjobi", wide, [2027, 1, 1], marks.only(luck: false, birthday: true))
-        cal("4_ryoho", wide, [2027, 1, 1], marks)
-        cal("5_mini", mini, [2027, 1, 1], marks)
-        cal("6_akarui", wide, [2027, 1, 1], marks, light: true)
-        cal("7_0228", mini, [2027, 2, 28], marks)
+        let basic = LockShades(good: 0.46, bad: 0.16, birth: 0.3)
+        cal("1_nashi", wide, [2027, 1, 1], LockShades())
+        cal("2_hajime", wide, [2027, 1, 1], basic)
+        cal("3_yoihi", wide, [2027, 1, 1], LockShades(good: 0.46))
+        cal("4_tanjobi", wide, [2027, 1, 1], LockShades(birth: 0.46))
+        cal("5_mini", mini, [2027, 1, 1], basic)
+        cal("6_akarui", wide, [2027, 1, 1], basic, light: true)
+        cal("7_0228", mini, [2027, 2, 27], basic)
         // ホーム画面のカラー：はじめの色・土日も塗る・夜・6段の月・小さい iPhone・明るいラッキーカラー
         func color(_ name: String, _ family: WidgetFamily, _ size: CGSize, _ ymd: [Int], _ paint: CalendarPaint, dark: Bool = false) {
             var gregorian = Calendar(identifier: .gregorian)
