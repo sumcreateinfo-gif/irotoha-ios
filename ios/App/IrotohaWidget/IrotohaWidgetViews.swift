@@ -613,7 +613,8 @@ struct CalendarWidgetView: View {
                             .frame(width: area.size.width, height: area.size.height)
                     }
                 }
-                monthBody.frame(maxWidth: .infinity).padding(.vertical, 12).layoutPriority(1)
+                .frame(maxWidth: 112)   // 残りはカレンダー
+                monthBody.frame(maxWidth: .infinity).padding(.vertical, 12)
             }
             .padding(.horizontal, 14)
             .clipped()
