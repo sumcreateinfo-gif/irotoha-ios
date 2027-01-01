@@ -52,29 +52,28 @@ enum WidgetShots {
         save("s_yoru", .systemSmall, CGSize(width: 158, height: 158), 20, line)
         save("m_hiru", .systemMedium, CGSize(width: 338, height: 158), 13, line)
         save("s_kara", .systemSmall, CGSize(width: 158, height: 158), 8, nil)
-        // カレンダー：ふつうの月・6段の月（2027年5月）・4段の月（2027年2月）・年をまたぐ週
-        func cal(_ name: String, _ family: WidgetFamily, _ size: CGSize, _ ymdh: [Int], _ line: DayLine?) {
+        // ロック画面のカレンダー：印なし・良い日と悪い日・誕生日・両方、小さい iPhone、明るい壁紙、2月28日（2月29日生まれ）
+        let marks = CalendarMarks(good: ["2026-12-30", "2027-01-01", "2027-01-05", "2027-01-08"], bad: ["2026-12-28", "2027-01-03", "2027-01-09"], birth: ["01-05", "01-07", "02-29"])
+        func cal(_ name: String, _ size: CGSize, _ ymd: [Int], _ marks: CalendarMarks, light: Bool = false) {
             var gregorian = Calendar(identifier: .gregorian)
             gregorian.timeZone = TimeZone.current
-            let date = gregorian.date(from: DateComponents(year: ymdh[0], month: ymdh[1], day: ymdh[2], hour: ymdh[3])) ?? Date()
-            let lock = family == .accessoryRectangular
-            let view = CalendarWidgetView(family: family, date: date, line: line).shot
-                .frame(width: size.width, height: size.height).clipShape(RoundedRectangle(cornerRadius: lock ? 0 : 22))
-                .padding(lock ? 14 : 0).background(lock ? Color(red: 0.17, green: 0.19, blue: 0.33) : Color.clear)
+            let date = gregorian.date(from: DateComponents(year: ymd[0], month: ymd[1], day: ymd[2], hour: 9)) ?? Date()
+            let view = LockCalendarView(date: date, marks: marks).environment(\.colorScheme, light ? .light : .dark)
+                .frame(width: size.width, height: size.height).padding(14)
+                .background(light ? Color(red: 0.95, green: 0.87, blue: 0.9) : Color(red: 0.17, green: 0.19, blue: 0.33))
             let renderer = ImageRenderer(content: view)
             renderer.scale = 3
-            try? renderer.uiImage?.pngData()?.write(to: out.appendingPathComponent(name + ".png"))
+            try? renderer.uiImage?.pngData()?.write(to: out.appendingPathComponent("cal_" + name + ".png"))
         }
-        let small = CGSize(width: 158, height: 158), smallMini = CGSize(width: 141, height: 141), medium = CGSize(width: 338, height: 158)
-        cal("cal_lock", .accessoryRectangular, CGSize(width: 172, height: 76), [2027, 1, 1, 19], line)
-        cal("cal_lock_mini", .accessoryRectangular, CGSize(width: 157, height: 67), [2027, 2, 28, 9], nil)
-        cal("cal_s", .systemSmall, small, [2027, 1, 1, 8], line)
-        cal("cal_s_6dan", .systemSmall, smallMini, [2027, 5, 31, 20], line)
-        cal("cal_s_4dan", .systemSmall, small, [2027, 2, 14, 13], nil)
-        cal("cal_m", .systemMedium, medium, [2027, 1, 1, 8], line)
-        cal("cal_m_yoru", .systemMedium, CGSize(width: 292, height: 141), [2027, 5, 31, 20], line)
+        let wide = CGSize(width: 172, height: 76), mini = CGSize(width: 157, height: 67)
+        cal("1_nashi", wide, [2027, 1, 1], CalendarMarks())
+        cal("2_kichi", wide, [2027, 1, 1], marks.only(luck: true, birthday: false))
+        cal("3_tanjobi", wide, [2027, 1, 1], marks.only(luck: false, birthday: true))
+        cal("4_ryoho", wide, [2027, 1, 1], marks)
+        cal("5_mini", mini, [2027, 1, 1], marks)
+        cal("6_akarui", wide, [2027, 1, 1], marks, light: true)
+        cal("7_0228", mini, [2027, 2, 28], marks)
         WidgetStore.shots = [:]
-        cal("cal_m_enashi", .systemMedium, medium, [2027, 1, 1, 8], nil)
         save("m_enashi", .systemMedium, CGSize(width: 338, height: 158), 8, line)
         save("s_enashi", .systemSmall, CGSize(width: 158, height: 158), 8, line)
         try? Data("ok \(map.keys.sorted())".utf8).write(to: out.appendingPathComponent("done.txt"))

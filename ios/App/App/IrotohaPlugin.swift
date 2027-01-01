@@ -77,6 +77,7 @@ final class IrotohaBar: ObservableObject {
 
 /// 色と葉占いのアプリだけの機能。
 /// ・ウィジェットに出す「この先の日々の文」を、端末の中の置き場に書く（widget）
+/// ・ロック画面のカレンダーに付ける印の日を書く（cal）
 /// ・アプリの画面でないページ（読みもの・LP など）は、アプリの中の Safari の画面でひらく（shouldOverrideLoad・openWeb）
 /// ・ウィジェット・アイコン長押しのメニューからの行き先を、Web の側へ渡す（route）
 /// ・札や待ち受けの画像を、共有の画面を出さずに写真へ入れる（savePhoto）
@@ -102,7 +103,8 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "hapticStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "art", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "noticeArt", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "drawn", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "drawn", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cal", returnType: CAPPluginReturnPromise)
     ]
     private var routeObserver: NSObjectProtocol?
 
@@ -158,6 +160,27 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
             store.set(data, forKey: IrotohaShared.daysKey)
         }
         WidgetCenter.shared.reloadAllTimelines()
+        call.resolve(["ok": true])
+    }
+
+    /// ロック画面のカレンダーの印。good・bad は "2027-01-02" の並び、birth は誕生日の "01-05" の並び（名前は受けとらない）。
+    /// 3つとも空なら、置き場から消す
+    @objc func cal(_ call: CAPPluginCall) {
+        guard let store = UserDefaults(suiteName: IrotohaShared.group) else {
+            call.resolve(["ok": false])
+            return
+        }
+        func list(_ key: String, _ form: String, _ most: Int) -> [String] {
+            Array((call.getArray(key, String.self) ?? []).filter { $0.range(of: form, options: .regularExpression) != nil }.prefix(most))
+        }
+        let day = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        let marks = ["good": list("good", day, 400), "bad": list("bad", day, 400), "birth": list("birth", "^[0-9]{2}-[0-9]{2}$", 120)]
+        if marks.values.allSatisfy({ $0.isEmpty }) {
+            store.removeObject(forKey: CalendarMarks.key)
+        } else if let data = try? JSONSerialization.data(withJSONObject: marks) {
+            store.set(data, forKey: CalendarMarks.key)
+        }
+        WidgetCenter.shared.reloadTimelines(ofKind: "IrotohaCalendar")
         call.resolve(["ok": true])
     }
 
