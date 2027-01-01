@@ -73,6 +73,29 @@ enum WidgetShots {
         cal("5_mini", mini, [2027, 1, 1], marks)
         cal("6_akarui", wide, [2027, 1, 1], marks, light: true)
         cal("7_0228", mini, [2027, 2, 28], marks)
+        // ホーム画面のカラー：はじめの色・土日も塗る・夜・6段の月・小さい iPhone・明るいラッキーカラー
+        func color(_ name: String, _ family: WidgetFamily, _ size: CGSize, _ ymd: [Int], _ paint: CalendarPaint, dark: Bool = false) {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = TimeZone.current
+            let date = gregorian.date(from: DateComponents(year: ymd[0], month: ymd[1], day: ymd[2], hour: 9)) ?? Date()
+            let busy = CalendarMarks(good: marks.good.union(["2027-01-19", "2027-01-23", "2027-01-25", "2027-05-05", "2027-05-31"]),
+                                     bad: marks.bad.union(["2027-01-13", "2027-01-22", "2027-05-10"]), birth: ["01-05", "01-22", "05-31"])
+            let view = ColorCalendarView(family: family, date: date, marks: busy, paint: paint).shot.environment(\.colorScheme, dark ? .dark : .light)
+                .frame(width: size.width, height: size.height).clipShape(RoundedRectangle(cornerRadius: 22))
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 3
+            try? renderer.uiImage?.pngData()?.write(to: out.appendingPathComponent("color_" + name + ".png"))
+        }
+        let first = CalendarPaint(today: "#9CC44A", good: "#E3B23C", bad: "#8A8F98", birth: "#F07FA8")
+        var week = first
+        week.saturday = "#4472D8"; week.sunday = "#E5484D"; week.today = "#FFF7D6"
+        let square = CGSize(width: 158, height: 158), tiny = CGSize(width: 141, height: 141)
+        color("1_s", .systemSmall, square, [2027, 1, 15], first)
+        color("2_s_donichi", .systemSmall, square, [2027, 1, 15], week)
+        color("3_s_yoru", .systemSmall, square, [2027, 1, 15], first, dark: true)
+        color("4_s_6dan", .systemSmall, tiny, [2027, 5, 31], first)
+        color("5_m", .systemMedium, CGSize(width: 338, height: 158), [2027, 1, 1], first)
+        color("6_m_yoru", .systemMedium, CGSize(width: 292, height: 141), [2027, 1, 1], week, dark: true)
         WidgetStore.shots = [:]
         save("m_enashi", .systemMedium, CGSize(width: 338, height: 158), 8, line)
         save("s_enashi", .systemSmall, CGSize(width: 158, height: 158), 8, line)

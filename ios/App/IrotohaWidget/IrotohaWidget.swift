@@ -53,6 +53,7 @@ struct IrotohaWidgets: WidgetBundle {
     var body: some Widget {
         IrotohaWidget()
         IrotohaCalendarWidget()
+        IrotohaColorCalendarWidget()
     }
 }
 
@@ -120,6 +121,113 @@ struct IrotohaCalendarWidget: Widget {
             .configurationDisplayName("カレンダー")
             .description("今週と来週のカレンダーです。良い日と悪い日、誕生日の印は、入れるか選べます。")
             .supportedFamilies([.accessoryRectangular])
+            .contentMarginsDisabled()
+    }
+}
+
+// MARK: - ホーム画面のカラーのカレンダー
+
+struct ColorCalendarEntry: TimelineEntry {
+    let date: Date
+    let marks: CalendarMarks
+    let paint: CalendarPaint
+
+    static let basic = CalendarPaint(today: "#9CC44A", good: "#E3B23C", bad: "#8A8F98", birth: "#F07FA8")
+}
+
+/// 設定で選べる色
+@available(iOS 17.0, iOSApplicationExtension 17.0, *)
+enum CalendarColor: String, AppEnum {
+    case none, lucky, gold, red, pink, orange, green, sky, blue, purple, gray
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "色"
+    static var caseDisplayRepresentations: [CalendarColor: DisplayRepresentation] = [
+        .none: "なし", .lucky: "今日のラッキーカラー", .gold: "金", .red: "赤", .pink: "ピンク", .orange: "オレンジ",
+        .green: "緑", .sky: "水色", .blue: "青", .purple: "紫", .gray: "グレー"
+    ]
+
+    func hex(_ lucky: String?) -> String? {
+        switch self {
+        case .none: return nil
+        case .lucky: return lucky ?? "#9CC44A"   // まだ届いていない日は緑
+        case .gold: return "#E3B23C"
+        case .red: return "#E5484D"
+        case .pink: return "#F07FA8"
+        case .orange: return "#F08A3C"
+        case .green: return "#4FA866"
+        case .sky: return "#56BFE0"
+        case .blue: return "#4472D8"
+        case .purple: return "#9566CC"
+        case .gray: return "#8A8F98"
+        }
+    }
+}
+
+@available(iOS 17.0, iOSApplicationExtension 17.0, *)
+struct ColorCalendarOptions: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "カラーのカレンダー"
+    static var description = IntentDescription("何を何色にするかを選びます。")
+    @Parameter(title: "今日", default: .lucky) var today: CalendarColor
+    @Parameter(title: "良い日", default: .gold) var good: CalendarColor
+    @Parameter(title: "悪い日", default: .gray) var bad: CalendarColor
+    @Parameter(title: "誕生日", default: .pink) var birth: CalendarColor
+    @Parameter(title: "土曜日", default: .none) var saturday: CalendarColor
+    @Parameter(title: "日曜日", default: .none) var sunday: CalendarColor
+
+    func paint(_ lucky: String?) -> CalendarPaint {
+        CalendarPaint(today: today.hex(lucky), good: good.hex(lucky), bad: bad.hex(lucky), birth: birth.hex(lucky),
+                      saturday: saturday.hex(lucky), sunday: sunday.hex(lucky))
+    }
+}
+
+@available(iOS 17.0, iOSApplicationExtension 17.0, *)
+struct ColorCalendarProvider: AppIntentTimelineProvider {
+    private func entries(_ options: ColorCalendarOptions) -> [ColorCalendarEntry] {
+        let lines = WidgetStore.days()
+        return CalendarEntry.days(CalendarMarks.load()).map { entry in
+            let hex = lines[WidgetStore.dayKey(entry.date)]?.hex
+            return ColorCalendarEntry(date: entry.date, marks: entry.marks, paint: options.paint(hex?.isEmpty == false ? hex : nil))
+        }
+    }
+    func placeholder(in context: Context) -> ColorCalendarEntry { ColorCalendarEntry(date: Date(), marks: CalendarMarks(), paint: ColorCalendarEntry.basic) }
+    func snapshot(for configuration: ColorCalendarOptions, in context: Context) async -> ColorCalendarEntry { entries(configuration)[0] }
+    func timeline(for configuration: ColorCalendarOptions, in context: Context) async -> Timeline<ColorCalendarEntry> {
+        Timeline(entries: entries(configuration), policy: .atEnd)
+    }
+}
+
+/// iOS 16：設定を出せないので、はじめの色
+struct BasicColorCalendarProvider: TimelineProvider {
+    private var entries: [ColorCalendarEntry] {
+        CalendarEntry.days(CalendarMarks.load()).map { ColorCalendarEntry(date: $0.date, marks: $0.marks, paint: ColorCalendarEntry.basic) }
+    }
+    func placeholder(in context: Context) -> ColorCalendarEntry { ColorCalendarEntry(date: Date(), marks: CalendarMarks(), paint: ColorCalendarEntry.basic) }
+    func getSnapshot(in context: Context, completion: @escaping (ColorCalendarEntry) -> Void) { completion(entries[0]) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<ColorCalendarEntry>) -> Void) { completion(Timeline(entries: entries, policy: .atEnd)) }
+}
+
+private struct ColorCalendarEntryView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: ColorCalendarEntry
+    var body: some View { ColorCalendarWidgetView(family: family, date: entry.date, marks: entry.marks, paint: entry.paint) }
+}
+
+struct IrotohaColorCalendarWidget: Widget {
+    private static let kind = "IrotohaColorCalendar"
+
+    private func configuration() -> some WidgetConfiguration {
+        if #available(iOS 17.0, iOSApplicationExtension 17.0, *) {
+            return AppIntentConfiguration(kind: Self.kind, intent: ColorCalendarOptions.self, provider: ColorCalendarProvider()) { ColorCalendarEntryView(entry: $0) }
+        } else {
+            return StaticConfiguration(kind: Self.kind, provider: BasicColorCalendarProvider()) { ColorCalendarEntryView(entry: $0) }
+        }
+    }
+
+    var body: some WidgetConfiguration {
+        configuration()
+            .configurationDisplayName("カラーのカレンダー")
+            .description("今日・良い日・悪い日・誕生日に色が付きます。色は1つずつ選べます。")
+            .supportedFamilies([.systemSmall, .systemMedium])
             .contentMarginsDisabled()
     }
 }

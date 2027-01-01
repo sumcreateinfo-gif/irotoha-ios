@@ -181,6 +181,7 @@ public class IrotohaPlugin: CAPPlugin, CAPBridgedPlugin {
             store.set(data, forKey: CalendarMarks.key)
         }
         WidgetCenter.shared.reloadTimelines(ofKind: "IrotohaCalendar")
+        WidgetCenter.shared.reloadTimelines(ofKind: "IrotohaColorCalendar")
         call.resolve(["ok": true])
     }
 

@@ -510,6 +510,27 @@ struct CalendarCell: Hashable {
         }
     }
 
+    /// 今月（4〜6段）。ほかの月の日は nil
+    static func month(_ today: Date, _ marks: CalendarMarks) -> [[CalendarCell?]] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        guard let first = calendar.date(from: calendar.dateComponents([.year, .month], from: today)),
+              let count = calendar.range(of: .day, in: .month, for: today)?.count else { return [] }
+        let blank = (calendar.component(.weekday, from: first) + 5) % 7
+        let now = calendar.component(.day, from: today)
+        return (0..<(blank + count + 6) / 7).map { row in
+            (0..<7).map { column -> CalendarCell? in
+                let number = row * 7 + column - blank + 1
+                guard number >= 1, number <= count, let day = calendar.date(byAdding: .day, value: number - 1, to: first) else { return nil }
+                let key = WidgetStore.dayKey(day)
+                let month = String(key.suffix(5))
+                let leap = month == "02-28" && count == 28 && marks.birth.contains("02-29")
+                return CalendarCell(number: number, isToday: number == now, isWeekend: column > 4,
+                                    isGood: marks.good.contains(key), isBad: marks.bad.contains(key), isBirth: leap || marks.birth.contains(month))
+            }
+        }
+    }
+
     var spoken: String { "\(number)日" + (isGood ? "　良い日" : "") + (isBad ? "　悪い日" : "") + (isBirth ? "　誕生日" : "") }
 }
 
@@ -590,6 +611,117 @@ struct LockCalendarWidgetView: View {
             LockCalendarView(date: date, marks: marks).containerBackground(for: .widget) { }.widgetURL(URL(string: "irotoha://today"))
         } else {
             LockCalendarView(date: date, marks: marks).widgetURL(URL(string: "irotoha://today"))
+        }
+    }
+}
+
+// MARK: - ホーム画面のカレンダー（数字のうしろに、透ける色を敷く。何を何色にするかは設定で選ぶ）
+
+/// それぞれの日の色 "#RRGGBB"。nil は色なし
+struct CalendarPaint: Equatable {
+    var today: String?
+    var good: String?
+    var bad: String?
+    var birth: String?
+    var saturday: String?
+    var sunday: String?
+
+    /// その日に当てはまる色。土日の色は、ほかに何も無い日だけ
+    func colors(_ day: CalendarCell, column: Int) -> [String] {
+        var out: [String] = []
+        if day.isToday, let today = today { out.append(today) }
+        if day.isBirth, let birth = birth { out.append(birth) }
+        if day.isGood, let good = good { out.append(good) }
+        if day.isBad, let bad = bad { out.append(bad) }
+        if out.isEmpty, column == 5, let saturday = saturday { out.append(saturday) }
+        if out.isEmpty, column == 6, let sunday = sunday { out.append(sunday) }
+        return out
+    }
+}
+
+struct ColorCalendarView: View {
+    let family: WidgetFamily
+    let date: Date
+    let marks: CalendarMarks
+    let paint: CalendarPaint
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetRenderingMode) private var mode
+    private static let week = ["月", "火", "水", "木", "金", "土", "日"]
+
+    private var tone: DayTone { scheme == .dark ? .night : .morning }
+    /// 小＝今月・中＝今週と来週
+    private var rows: [[CalendarCell?]] { family == .systemMedium ? CalendarCell.twoWeeks(date, marks) : CalendarCell.month(date, marks) }
+
+    var body: some View {
+        let rows = self.rows
+        GeometryReader { area in
+            let line = area.size.height / CGFloat(rows.count + 1)
+            let size = min(family == .systemMedium ? 19 : 12, line * 0.6)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { column in
+                        Text(Self.week[column]).font(.system(size: size * 0.86, weight: .semibold)).opacity(column > 4 ? 0.7 : 1).frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: line)
+                ForEach(rows.indices, id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { column in
+                            cell(rows[row][column], column, size, CGSize(width: area.size.width / 7, height: line))
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, family == .systemMedium ? 16 : 9)
+        .padding(.vertical, family == .systemMedium ? 14 : 10)
+        .foregroundColor(tone.ink)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("今日は\(dateText(date))。" + rows.joined().compactMap { $0 }.filter { $0.isGood || $0.isBad || $0.isBirth }.map(\.spoken).joined(separator: "、"))
+    }
+
+    @ViewBuilder private func cell(_ day: CalendarCell?, _ column: Int, _ size: CGFloat, _ box: CGSize) -> some View {
+        if let day = day {
+            let colors = paint.colors(day, column: column)
+            let shape = RoundedRectangle(cornerRadius: size * 0.36)
+            ZStack {
+                if mode == .fullColor {
+                    // 2つ以上当てはまる日は、縦に分けて塗る
+                    HStack(spacing: 0) { ForEach(colors.indices, id: \.self) { Color(hexText: colors[$0]).opacity(0.5) } }
+                        .clipShape(shape)
+                } else if !colors.isEmpty {
+                    shape.fill(tone.ink.opacity(0.22))   // ホーム画面を1色に染める設定のとき
+                }
+                if day.isToday && paint.today != nil { shape.strokeBorder(tone.ink, lineWidth: max(1.2, size * 0.1)) }
+                Text("\(day.number)").font(.system(size: size, weight: day.isToday ? .bold : .semibold)).monospacedDigit().lineLimit(1).fixedSize()
+                    .opacity(day.isWeekend && colors.isEmpty ? 0.7 : 1)
+            }
+            .frame(width: min(box.width - 2, size * 2), height: min(box.height - 2, size * 1.55))
+            .frame(width: box.width, height: box.height)
+        } else {
+            Color.clear.frame(width: box.width, height: box.height)
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    var shot: some View { background(tone.paper) }
+    #endif
+}
+
+struct ColorCalendarWidgetView: View {
+    let family: WidgetFamily
+    let date: Date
+    let marks: CalendarMarks
+    let paint: CalendarPaint
+    @Environment(\.colorScheme) private var scheme
+    private var paper: LinearGradient { (scheme == .dark ? DayTone.night : DayTone.morning).paper }
+
+    var body: some View {
+        let view = ColorCalendarView(family: family, date: date, marks: marks, paint: paint)
+        if #available(iOS 17.0, iOSApplicationExtension 17.0, *) {
+            view.containerBackground(for: .widget) { paper }.widgetURL(URL(string: "irotoha://today"))
+        } else {
+            view.background(paper).widgetURL(URL(string: "irotoha://today"))
         }
     }
 }
