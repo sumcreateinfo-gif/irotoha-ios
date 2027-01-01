@@ -80,7 +80,7 @@ enum WidgetShots {
             let date = gregorian.date(from: DateComponents(year: ymd[0], month: ymd[1], day: ymd[2], hour: 9)) ?? Date()
             let busy = CalendarMarks(good: marks.good.union(["2027-01-19", "2027-01-23", "2027-01-25", "2027-05-05", "2027-05-31"]),
                                      bad: marks.bad.union(["2027-01-13", "2027-01-22", "2027-05-10"]), birth: ["01-05", "01-22", "05-31"])
-            let view = ColorCalendarView(family: family, date: date, marks: busy, paint: paint).shot.environment(\.colorScheme, dark ? .dark : .light)
+            let view = ColorCalendarWidgetView.Shot(inner: ColorCalendarWidgetView(family: family, date: date, marks: busy, paint: paint)).environment(\.colorScheme, dark ? .dark : .light)
                 .frame(width: size.width, height: size.height).clipShape(RoundedRectangle(cornerRadius: 22))
             let renderer = ImageRenderer(content: view)
             renderer.scale = 3

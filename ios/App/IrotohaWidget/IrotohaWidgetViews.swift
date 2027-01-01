@@ -656,7 +656,7 @@ struct ColorCalendarView: View {
         let rows = self.rows
         GeometryReader { area in
             let line = area.size.height / CGFloat(rows.count + 1)
-            let size = min(family == .systemMedium ? 19 : 12, line * 0.6)
+            let size = min(family == .systemMedium ? 19 : 11, line * 0.6)
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { column in
@@ -702,10 +702,6 @@ struct ColorCalendarView: View {
             Color.clear.frame(width: box.width, height: box.height)
         }
     }
-
-    #if targetEnvironment(simulator)
-    var shot: some View { background(tone.paper) }
-    #endif
 }
 
 struct ColorCalendarWidgetView: View {
@@ -724,4 +720,15 @@ struct ColorCalendarWidgetView: View {
             view.background(paper).widgetURL(URL(string: "irotoha://today"))
         }
     }
+
+    #if targetEnvironment(simulator)
+    struct Shot: View {   // 見た目の確かめだけ
+        let inner: ColorCalendarWidgetView
+        @Environment(\.colorScheme) private var scheme
+        var body: some View {
+            ColorCalendarView(family: inner.family, date: inner.date, marks: inner.marks, paint: inner.paint)
+                .background((scheme == .dark ? DayTone.night : DayTone.morning).paper)
+        }
+    }
+    #endif
 }
