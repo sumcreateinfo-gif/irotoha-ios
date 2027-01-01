@@ -48,6 +48,32 @@ private struct EntryView: View {
 }
 
 @main
+struct IrotohaWidgets: WidgetBundle {
+    var body: some Widget {
+        IrotohaWidget()
+        IrotohaCalendarWidget()
+    }
+}
+
+private struct CalendarEntryView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: IrotohaEntry
+    var body: some View { CalendarWidgetView(family: family, date: entry.date, line: entry.line) }
+}
+
+/// カレンダー（ロック画面の長方形＝今週と来週・ホーム画面の小と中＝今月）。アプリをひらいていない日も、日付は進む
+struct IrotohaCalendarWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "IrotohaCalendar", provider: IrotohaProvider()) { entry in
+            CalendarEntryView(entry: entry)
+        }
+        .configurationDisplayName("カレンダー")
+        .description("ロック画面には今週と来週、ホーム画面には今月のカレンダーを出します。")
+        .supportedFamilies([.accessoryRectangular, .systemSmall, .systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
 struct IrotohaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "IrotohaToday", provider: IrotohaProvider()) { entry in

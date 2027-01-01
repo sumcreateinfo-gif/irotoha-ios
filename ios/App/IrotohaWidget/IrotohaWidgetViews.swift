@@ -460,3 +460,192 @@ struct IrotohaWidgetView: View {
     var shot: some View { content.frame(maxWidth: .infinity, maxHeight: .infinity).background(tone.paper) }
     #endif
 }
+
+// MARK: - カレンダー（ロック画面は今週と来週、ホーム画面は今月。月曜はじまり）
+
+/// 日付の計算。端末の暦が和暦でも西暦で数える
+enum CalendarDays {
+    struct Cell: Hashable {
+        var number: Int
+        var isToday: Bool
+        var isWeekend: Bool
+    }
+
+    static let week = ["月", "火", "水", "木", "金", "土", "日"]
+
+    private static var gregorian: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    /// 月曜を 0 とした曜日
+    private static func column(_ date: Date) -> Int { (gregorian.component(.weekday, from: date) + 5) % 7 }
+
+    /// 今週の月曜から2週間
+    static func twoWeeks(_ today: Date) -> [[Cell?]] {
+        let calendar = gregorian
+        let start = calendar.startOfDay(for: today)
+        let back = column(start)
+        return (0..<2).map { row in
+            (0..<7).map { column in
+                guard let day = calendar.date(byAdding: .day, value: row * 7 + column - back, to: start) else { return nil }
+                return Cell(number: calendar.component(.day, from: day), isToday: row == 0 && column == back, isWeekend: column > 4)
+            }
+        }
+    }
+
+    /// 今月（4〜6段）。ほかの月の日は空ける
+    static func month(_ today: Date) -> [[Cell?]] {
+        let calendar = gregorian
+        guard let first = calendar.date(from: calendar.dateComponents([.year, .month], from: today)),
+              let count = calendar.range(of: .day, in: .month, for: today)?.count else { return [] }
+        let blank = column(first)
+        let now = calendar.component(.day, from: today)
+        return (0..<(blank + count + 6) / 7).map { row in
+            (0..<7).map { column in
+                let number = row * 7 + column - blank + 1
+                return number >= 1 && number <= count ? Cell(number: number, isToday: number == now, isWeekend: column > 4) : nil
+            }
+        }
+    }
+
+    static func monthName(_ today: Date) -> String { "\(gregorian.component(.month, from: today))月" }
+}
+
+/// 曜日と日付の表。今日は塗って、数字をくりぬく（ロック画面やホーム画面が1色に染まる設定でも読める）
+private struct CalendarGrid: View {
+    let rows: [[CalendarDays.Cell?]]
+    let ink: Color
+    let size: CGFloat
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { column in
+                    Text(CalendarDays.week[column]).font(.system(size: size * 0.92, weight: .semibold)).opacity(column > 4 ? 0.7 : 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            ForEach(rows.indices, id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { column in
+                        cell(rows[row][column]).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+        }
+        .foregroundColor(ink)
+    }
+
+    @ViewBuilder private func cell(_ day: CalendarDays.Cell?) -> some View {
+        if let day = day {
+            let number = Text("\(day.number)").font(.system(size: size, weight: day.isToday ? .bold : .semibold)).monospacedDigit().lineLimit(1).fixedSize()
+            if day.isToday {
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.34).fill(ink).frame(width: size * 1.7, height: size * 1.32)
+                    number.blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .widgetAccentable()
+            } else {
+                number.opacity(day.isWeekend ? 0.7 : 1)
+            }
+        } else {
+            Color.clear
+        }
+    }
+}
+
+/// 月の名前と、今日のラッキーカラー（まだ届いていない日は月の名前だけ）
+private struct CalendarHeading: View {
+    let date: Date
+    let line: DayLine?
+    let tone: DayTone
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(CalendarDays.monthName(date)).font(mincho(15, bold: true)).foregroundColor(tone.ink).fixedSize()
+            Spacer(minLength: 4)
+            if let line = line, !line.color.isEmpty {
+                ColorDrop(hex: line.hex, size: 11)
+                Text(line.color).font(mincho(11)).foregroundColor(tone.ink).lineLimit(1).minimumScaleFactor(0.6)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+struct CalendarWidgetView: View {
+    let family: WidgetFamily
+    let date: Date
+    let line: DayLine?
+
+    private var tone: DayTone { DayTone.at(date) }
+    private var onLock: Bool { family == .accessoryRectangular }
+
+    private var monthBody: some View {
+        GeometryReader { area in
+            VStack(spacing: 3) {
+                CalendarHeading(date: date, line: line, tone: tone)
+                CalendarGrid(rows: CalendarDays.month(date), ink: tone.ink, size: min(11, area.size.height / 12.4))
+            }
+        }
+    }
+
+    @ViewBuilder var content: some View {
+        switch family {
+        case .accessoryRectangular:
+            GeometryReader { area in
+                CalendarGrid(rows: CalendarDays.twoWeeks(date), ink: .primary, size: min(14, area.size.height / 4.9))
+            }
+        case .systemMedium:
+            HStack(spacing: 10) {
+                GeometryReader { area in
+                    if let spirit = WidgetStore.picture("sp") {
+                        Picture(image: spirit)
+                            .frame(height: area.size.height * 1.22)
+                            .frame(width: area.size.width, height: area.size.height, alignment: .top)
+                            .offset(y: area.size.height * 0.06)
+                            .accessibilityLabel(line?.name ?? "")
+                    } else {
+                        Text(line?.line ?? "アプリをひらくと、\n精霊がここに来ます").font(mincho(12)).foregroundColor(tone.ink).lineSpacing(3)
+                            .multilineTextAlignment(.center).lineLimit(5)
+                            .frame(width: area.size.width, height: area.size.height)
+                    }
+                }
+                monthBody.frame(maxWidth: .infinity).padding(.vertical, 12).layoutPriority(1)
+            }
+            .padding(.horizontal, 14)
+            .clipped()
+        default:
+            monthBody.padding(.horizontal, 9).padding(.vertical, 11)
+        }
+    }
+
+    @ViewBuilder private var framed: some View {
+        if #available(iOS 17.0, iOSApplicationExtension 17.0, *) {
+            content.containerBackground(for: .widget) { if !onLock { tone.paper } }
+        } else if onLock {
+            content
+        } else {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity).background(tone.paper)
+        }
+    }
+
+    var body: some View {
+        framed
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("カレンダー　今日は\(dateText(date))")
+            .widgetURL(URL(string: "irotoha://today"))
+    }
+
+    #if targetEnvironment(simulator)
+    @ViewBuilder var shot: some View {
+        if onLock {
+            content.environment(\.colorScheme, .dark)
+        } else {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity).background(tone.paper)
+        }
+    }
+    #endif
+}

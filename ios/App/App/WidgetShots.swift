@@ -52,7 +52,29 @@ enum WidgetShots {
         save("s_yoru", .systemSmall, CGSize(width: 158, height: 158), 20, line)
         save("m_hiru", .systemMedium, CGSize(width: 338, height: 158), 13, line)
         save("s_kara", .systemSmall, CGSize(width: 158, height: 158), 8, nil)
+        // カレンダー：ふつうの月・6段の月（2027年5月）・4段の月（2027年2月）・年をまたぐ週
+        func cal(_ name: String, _ family: WidgetFamily, _ size: CGSize, _ ymdh: [Int], _ line: DayLine?) {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = TimeZone.current
+            let date = gregorian.date(from: DateComponents(year: ymdh[0], month: ymdh[1], day: ymdh[2], hour: ymdh[3])) ?? Date()
+            let lock = family == .accessoryRectangular
+            let view = CalendarWidgetView(family: family, date: date, line: line).shot
+                .frame(width: size.width, height: size.height).clipShape(RoundedRectangle(cornerRadius: lock ? 0 : 22))
+                .padding(lock ? 14 : 0).background(lock ? Color(red: 0.17, green: 0.19, blue: 0.33) : Color.clear)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 3
+            try? renderer.uiImage?.pngData()?.write(to: out.appendingPathComponent(name + ".png"))
+        }
+        let small = CGSize(width: 158, height: 158), smallMini = CGSize(width: 141, height: 141), medium = CGSize(width: 338, height: 158)
+        cal("cal_lock", .accessoryRectangular, CGSize(width: 172, height: 76), [2027, 1, 1, 19], line)
+        cal("cal_lock_mini", .accessoryRectangular, CGSize(width: 157, height: 67), [2027, 2, 28, 9], nil)
+        cal("cal_s", .systemSmall, small, [2027, 1, 1, 8], line)
+        cal("cal_s_6dan", .systemSmall, smallMini, [2027, 5, 31, 20], line)
+        cal("cal_s_4dan", .systemSmall, small, [2027, 2, 14, 13], nil)
+        cal("cal_m", .systemMedium, medium, [2027, 1, 1, 8], line)
+        cal("cal_m_yoru", .systemMedium, CGSize(width: 292, height: 141), [2027, 5, 31, 20], line)
         WidgetStore.shots = [:]
+        cal("cal_m_enashi", .systemMedium, medium, [2027, 1, 1, 8], nil)
         save("m_enashi", .systemMedium, CGSize(width: 338, height: 158), 8, line)
         save("s_enashi", .systemSmall, CGSize(width: 158, height: 158), 8, line)
         try? Data("ok \(map.keys.sorted())".utf8).write(to: out.appendingPathComponent("done.txt"))
