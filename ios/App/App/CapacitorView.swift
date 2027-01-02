@@ -272,7 +272,7 @@ final class OtoProbe {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript("localStorage.setItem('irotoha.aidev.v1','1');location.href='https://irotoha.com/?source=ios&aidev=1';1") }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
-            self.web?.evaluateJavaScript("['pointerdown','touchstart','pointerup','touchend','click'].forEach(function(k){document.dispatchEvent(new Event(k,{bubbles:true}))});'away='+typeof window.irotohaAway") { r, e in self.put("START \(r ?? "-") \(e?.localizedDescription ?? "")") }
+            self.web?.evaluateJavaScript("var S=window.irotohaSound,n=Object.keys(window.IROTOHA_SOUND.bgm.files)[0];S.set(true);S.bgmSet(true);S.bgm(n);S.unlock();'bgm='+n+' away='+typeof window.irotohaAway") { r, e in self.put("START \(r ?? "-") \(e?.localizedDescription ?? "")") }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 36) { self.dump(); self.put("READY") }
     }
