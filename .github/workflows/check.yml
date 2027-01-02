@@ -23,36 +23,27 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO | tail -40
-      # シミュレーターで開いて、画面の写しを残す（本番の irotoha.com を映す。どこにも送らない）
-      - name: 画面の写しを撮る
+      - name: 閉じる動きのあいだの音を測る
         run: |
-          mkdir -p "$RUNNER_TEMP/shots"
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
           APP="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'App.app' | head -1)"
           ID="$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]' | head -1 | grep -oE '[0-9A-F-]{36}')"
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$ID"; sleep 10
           xcrun simctl install "$ID" "$APP"
-          xcrun simctl launch "$ID" com.irotoha.app -tryReview
-          for t in 03 06 10 15 30 36; do
-            while [ $SECONDS -lt $((10#$t + ${T0:=$SECONDS})) ]; do sleep 0.3; done
-            xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/shots/$t.png"
+          xcrun simctl launch "$ID" com.irotoha.app
+          LOG="$(xcrun simctl get_app_container "$ID" com.irotoha.app data)/Documents/oto.log"
+          for i in $(seq 1 90); do grep -q READY "$LOG" 2>/dev/null && break; sleep 1; done
+          for n in 1 2 3; do
+            osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "h" using {command down, shift down}' || echo "ホームの操作は不可"
+            sleep 4; xcrun simctl io "$ID" screenshot "$OUT/$n.png" || true
+            grep -q BACKGROUND "$LOG" || xcrun simctl launch "$ID" com.apple.Preferences
+            sleep 3; xcrun simctl launch "$ID" com.irotoha.app; sleep 7
           done
-      # ウィジェットの見た目：本物の絵を取って、大きさごとに画像にする（App/WidgetShots.swift。実機とストアの build には入らない）
-      - name: ウィジェットの写しを撮る
-        run: |
-          ID="$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)"
-          xcrun simctl terminate "$ID" com.irotoha.app || true
-          xcrun simctl launch "$ID" com.irotoha.app -widgetShots \
-            /art/1-g-l.ec456b0157.webp '/tarot/s/tarot-back-v3.webp?av=78f92e2c' /tarot/s/tarot-major-17-rainbow-v5.webp /hanoko/01-01.webp
-          DIR="$(xcrun simctl get_app_container "$ID" com.irotoha.app data)/Documents/widget"
-          for i in $(seq 1 60); do [ -f "$DIR/done.txt" ] && break; sleep 1; done
-          cat "$DIR/done.txt"
-          cp -R "$DIR" "$RUNNER_TEMP/shots/widget"
+          cp "$LOG" "$OUT/"; cat "$LOG"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: widget
-          path: ${{ runner.temp }}/shots/widget
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots
-          path: ${{ runner.temp }}/shots
+          name: oto
+          path: ${{ runner.temp }}/out
           retention-days: 7

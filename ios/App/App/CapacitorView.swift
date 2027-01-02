@@ -124,6 +124,7 @@ class IrotohaViewController: CAPBridgeViewController {
             })
         }
         #if targetEnvironment(simulator)
+        OtoProbe.shared.run(webView)
         // GitHub の Mac での確かめだけ：評価の窓を出してみる（.github/workflows/check.yml。実機・ストアの build には入らない）
         if ProcessInfo.processInfo.arguments.contains("-tryReview") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
@@ -233,6 +234,11 @@ class IrotohaViewController: CAPBridgeViewController {
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.ambientScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         )
+        #if targetEnvironment(simulator)
+        if let path = Bundle.main.path(forResource: "oto_probe", ofType: "js", inDirectory: "public"), let js = try? String(contentsOfFile: path, encoding: .utf8) {
+            configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
         return super.webView(with: frame, configuration: configuration)
     }
 }
@@ -244,3 +250,37 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
+
+#if targetEnvironment(simulator)
+/// 試験だけの枝：閉じる動きのあいだの音の大きさと、合図の届く順番を Documents/oto.log に書く
+final class OtoProbe {
+    static let shared = OtoProbe()
+    private weak var web: WKWebView?
+    private var url: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("oto.log") }
+    private func put(_ line: String) {
+        let text = String(format: "%.3f ", Date().timeIntervalSince1970) + line + "\n"
+        if let file = try? FileHandle(forWritingTo: url) { file.seekToEndOfFile(); file.write(Data(text.utf8)); try? file.close() } else { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    }
+    func run(_ webView: WKWebView?) {
+        web = webView
+        put("BOOT")
+        for (n, l) in [(UIApplication.willResignActiveNotification, "APP RESIGN"), (UIApplication.didEnterBackgroundNotification, "APP BACKGROUND"), (UIApplication.willEnterForegroundNotification, "APP FOREGROUND"), (UIApplication.didBecomeActiveNotification, "APP ACTIVE")] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { _ in
+                self.put(l)
+                if l == "APP ACTIVE" { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.dump() } }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.web?.evaluateJavaScript("localStorage.setItem('irotoha.aidev.v1','1');location.href='https://irotoha.com/?source=ios&aidev=1';1") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+            self.web?.evaluateJavaScript("['pointerdown','touchstart','pointerup','touchend','click'].forEach(function(k){document.dispatchEvent(new Event(k,{bubbles:true}))});'away='+typeof window.irotohaAway") { r, e in self.put("START \(r ?? "-") \(e?.localizedDescription ?? "")") }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 36) { self.dump(); self.put("READY") }
+    }
+    private func dump() {
+        web?.evaluateJavaScript("(window.__oto||[]).splice(0).join('\\n')") { r, _ in
+            let text = (r as? String ?? "-") + "\n"
+            if let file = try? FileHandle(forWritingTo: self.url) { file.seekToEndOfFile(); file.write(Data(text.utf8)); try? file.close() }
+        }
+    }
+}
+#endif
