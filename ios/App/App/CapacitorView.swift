@@ -102,6 +102,7 @@ enum IrotohaRoute {
 class IrotohaViewController: CAPBridgeViewController {
     private var linkObserver: NSObjectProtocol?
     private var loadObserver: NSKeyValueObservation?
+    private var awayObservers: [NSObjectProtocol] = []
     private var offlineHost: UIHostingController<TodayCardView>?
     private let offlineState = TodayCardState()
     private static let home = URL(string: "https://irotoha.com/?source=ios")
@@ -113,6 +114,14 @@ class IrotohaViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(IrotohaShake())   // 端末を振る（おみくじ）
         linkObserver = NotificationCenter.default.addObserver(forName: IrotohaLink.opened, object: nil, queue: .main) { [weak self] _ in
             self?.openPendingLink()
+        }
+        // アプリを閉じる動きが始まったら、裏にまわる前に画面の音を小さくして消す。戻ったら元の大きさへ。
+        // 裏にまわってから消すと間に合わず、iPhone が音を途中で切って「プン」と鳴る（2027-01-02 オーナー）。
+        // 消し方は Web の側（src/sound.js の irotohaAway）。「曲を聞く」（IrotohaPlayer.swift）の曲は消さない
+        for (name, on) in [(UIApplication.willResignActiveNotification, true), (UIApplication.didBecomeActiveNotification, false)] {
+            awayObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.webView?.evaluateJavaScript("window.irotohaAway&&window.irotohaAway(\(on));1")
+            })
         }
         #if targetEnvironment(simulator)
         // GitHub の Mac での確かめだけ：評価の窓を出してみる（.github/workflows/check.yml。実機・ストアの build には入らない）
@@ -197,6 +206,7 @@ class IrotohaViewController: CAPBridgeViewController {
 
     deinit {
         if let linkObserver = linkObserver { NotificationCenter.default.removeObserver(linkObserver) }
+        awayObservers.forEach { NotificationCenter.default.removeObserver($0) }
         loadObserver?.invalidate()
     }
 
